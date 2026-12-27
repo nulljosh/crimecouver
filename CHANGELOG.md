@@ -2,6 +2,14 @@
 
 All the releases, newest first. Every version is tagged on GitHub with builds attached.
 
+## Unreleased
+New, in the Unreal build's source: shoot from the car in the first cop chase. Look back, left click, and six hits stop the cop car. Not in a packaged build yet.
+New: when you play online, other players on foot are solid. You bump into them and step around them instead of walking through.
+Fix: the sky's lighting now updates a little at a time as the day passes, not all at once every four seconds. This should remove a regular stutter.
+Fix: when the list of towns is missing, damaged or fails to download, the game carries on in the one town it can load. Switching to a hero in another town no longer freezes, and arriving from the highway no longer sticks on the loading screen.
+Fix: a car removed from the street while it was still sliding from a crash no longer stops burning and sliding cars from working.
+New: a taxi mission on the real-streets map (city.html). After you deliver the car, pick up a fare at the next beacon and drop them off at the one after for $300. It's done once per browser.
+
 ## 6.0.0: Sarah
 New name: Vancouver Vice is now Crimecouver. Your saved games come with you.
 New address: crimecouver.jaybulb.com. The old address still works, and saves made there in a browser stay there.
