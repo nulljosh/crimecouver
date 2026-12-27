@@ -3,6 +3,7 @@
 All the releases, newest first. Every version is tagged on GitHub with builds attached.
 
 ## Unreleased
+New: when you play online, other players on foot are solid. You bump into them and step around them instead of walking through.
 Fix: the sky's lighting now updates a little at a time as the day passes, not all at once every four seconds. This should remove a regular stutter.
 Fix: when the list of towns is missing, damaged or fails to download, the game carries on in the one town it can load. Switching to a hero in another town no longer freezes, and arriving from the highway no longer sticks on the loading screen.
 Fix: a car removed from the street while it was still sliding from a crash no longer stops burning and sliding cars from working.
