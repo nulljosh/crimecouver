@@ -98,7 +98,7 @@ if [ "${QUICK:-0}" = 1 ] && [ -d "$APP/Contents/UE" ]; then
   echo "packaged (quick): $APP"; exit 0
 fi
 (cd "$ENGINE/Engine/Source" && UBT_NO_POST_DEPLOY=true xcodebuild build \
-  -workspace $VV/VancouverVice/Intermediate/ProjectFiles/VancouverVice_Mac_VancouverVice.xcworkspace \
+  -workspace "$VV/VancouverVice/Intermediate/ProjectFiles/VancouverVice_Mac_VancouverVice.xcworkspace" \
   -scheme VancouverVice -configuration Development -destination generic/platform=macOS \
   CODE_SIGN_ALLOW_ENTITLEMENTS_MODIFICATION=YES -allowProvisioningUpdates UE_XCODE_BUILD_MODE=Stage \
   -hideShellScriptEnvironment >> "$LOG" 2>&1) || { echo "xcode finalize FAILED, see $LOG" >&2; exit 1; }
