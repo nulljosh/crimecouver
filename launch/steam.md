@@ -16,13 +16,14 @@ Where the Steam launch stands, what is left, and the words for the store page. C
 6. Next Fest is June 14 to 21, 2027: register by April 25, demo in review by May 24. One fest per game, and only before release.
 
 ## Only Joshua can do these
-- Pick how it is sold (see Decisions).
-- Get a written yes from Ben, Sarah and Dad for their faces and names in a game that is sold.
+- Play it start to finish with a real controller (he will use a PS5 pad).
 - Log in to Steam when the app is created, and approve the build account's Steam Guard code once.
 
 ## Decisions
+Settled by Joshua on 2026-12-26: the price is $19.99, and Ben, Sarah and Dad have all said yes to their faces and names in a game that is sold. The rest of the suggestions below stand unless he says otherwise.
+
 1. **Free copies.** The whole desktop game is free on GitHub today and the code is open. A paid Steam game next to a free download of the same thing will get refunds. Suggested: the browser game stays free as the demo, and from 6.0 the Mac, Windows and Linux builds are sold on Steam only.
-2. **One game, not acts.** Valve does not allow "Chapter One" apps in Next Fest, and the page may only describe what is in the build. Suggested: one app, the full 19 missions, $14.99, 20% off for the first week. No sale is allowed for 30 days after that.
+2. **One game, not acts.** Valve does not allow "Chapter One" apps in Next Fest, and the page may only describe what is in the build. Suggested: one app, the full 19 missions, $19.99, 20% off for the first week. No sale is allowed for 30 days after that.
 3. **itch.io.** Selling it cheaper somewhere else first breaks Valve's rules if the Steam version is Early Access. Suggested: Steam first, same price everywhere.
 
 ## Done in the game for Steam
