@@ -2,6 +2,9 @@
 
 All the releases, newest first. Every version is tagged on GitHub with builds attached.
 
+## Unreleased
+New: a taxi mission on the real-streets map (city.html). After you deliver the car, pick up a fare at the next beacon and drop them off at the one after for $300. It's done once per browser.
+
 ## 6.0.0: Sarah
 New: the browser game starts on the streets round you in seconds, and the rest of the city builds behind you while you play.
 Fix: in the browser you can switch to anyone with Tab as soon as you're in the street. It used to wait for the whole city to finish building.
