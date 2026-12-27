@@ -3,6 +3,8 @@
 All the releases, newest first. Every version is tagged on GitHub with builds attached.
 
 ## Unreleased
+Fix: when the list of towns is missing, damaged or fails to download, the game carries on in the one town it can load. Switching to a hero in another town no longer freezes, and arriving from the highway no longer sticks on the loading screen.
+Fix: a car removed from the street while it was still sliding from a crash no longer stops burning and sliding cars from working.
 New: a taxi mission on the real-streets map (city.html). After you deliver the car, pick up a fare at the next beacon and drop them off at the one after for $300. It's done once per browser.
 
 ## 6.0.0: Sarah
