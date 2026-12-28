@@ -970,6 +970,9 @@ func _qa(dt: float) -> void:
 		check.call(["", "{\"downtown\": {", "<html></html>", "null", "{}", "{\"downtown\": {\"name\": \"Downtown\"}}"].all(func(t): return read_areas(t).is_empty()) and read_areas(towns).has("downtown"), "a missing or damaged list of towns reads as empty, a whole one is read")
 		var all_towns := areas; areas = {}; action.banner = ""; next_town()
 		check.call(action.banner == "GPS OFF" and town_name() == area.to_upper(), "with no list of towns the GPS and the town's name still work")
+		var W: Node = preload("res://scripts/web.gd").new(); W.main = self; var was_handoff := handoff; handoff = {"lat": 49.3, "lon": -123.1}
+		var start: Vector2 = W._where(); handoff = was_handoff; W.free()
+		check.call(start == (HEROES.Joshua.at if area == "downtown" else Vector2.ZERO), "with no list of towns a browser arriving from another map still picks where to start (%s)" % start)
 		areas = all_towns
 		var gone := Node3D.new(); add_child(gone); action.D.shove(gone, Vector2(1, 0)); gone.free(); action.D.tick(0.0)
 		check.call(action.D.loose.all(func(l): return is_instance_valid(l.node)), "a sliding car that leaves the map doesn't stop the damage script")
