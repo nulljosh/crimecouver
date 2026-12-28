@@ -480,8 +480,12 @@ static func read_save(path: String) -> Dictionary:
 		if not (HEROES.has(h) and p is Array and p.size() == 2 and p[0] is float and p[1] is float): s.spots.erase(h)
 	for h in s.get("areas", {}).keys(): if not s.areas[h] is String: s.areas.erase(h)
 	for g in s.get("guns", {}).keys(): if not s.guns[g] is float: s.guns.erase(g)
+	for h in s.get("outfits", {}).keys():
+		var cap = s.outfits[h]
+		if not (cap is String and (cap == "" or Color.html_is_valid(cap))): s.outfits.erase(h)
 	if s.has("garage"):
 		var car := drop_wrong(s.garage, {"kind": "", "paint": "", "engine_lvl": 0, "plate": 0})
+		if car.has("paint") and not Color.html_is_valid(car.paint): car.erase("paint")
 		if not (car.get("area") is String and car.get("x") is float and car.get("z") is float and car.get("h") is float): s.erase("garage")
 	return s
 
@@ -947,6 +951,9 @@ func _qa(dt: float) -> void:
 		FileAccess.open(bad, FileAccess.WRITE).store_string(JSON.stringify({"who": "Nobody", "time": "noon", "cash": 70, "done": [1, "genius_bar"], "spots": {"Ben": [1]}, "areas": {"Ben": 4}, "guns": {"smg": null}, "garage": {"area": "downtown"}}))
 		var odd_save := slot_info(2)
 		check.call(odd_save == {"cash": 70.0, "done": ["genius_bar"], "spots": {}, "areas": {}, "guns": {}}, "a save with values of the wrong kind loads without them (%s)" % str(odd_save))
+		FileAccess.open(bad, FileAccess.WRITE).store_string(JSON.stringify({"outfits": {"Joshua": "plaid", "Brian": 4, "Ben": "", "Sarah": "#00205b"}, "garage": {"area": "downtown", "paint": "plaid", "x": 1.0, "z": 2.0, "h": 0.0}}))
+		var odd_paint := slot_info(2)
+		check.call(odd_paint == {"outfits": {"Ben": "", "Sarah": "#00205b"}, "garage": {"area": "downtown", "x": 1.0, "z": 2.0, "h": 0.0}}, "a save with a colour that isn't one loads without it (%s)" % str(odd_paint))
 		var odd_set := drop_wrong({"view": null, "sens": "fast", "shadows": 1.0, "fov": 80.0, "fs2": true}, settings)
 		check.call(odd_set == {"fov": 80.0, "fs2": true}, "settings of the wrong kind fall back to the defaults (%s)" % str(odd_set))
 		DirAccess.remove_absolute(bad)

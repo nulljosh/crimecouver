@@ -3,6 +3,7 @@
 All the releases, newest first. Every version is tagged on GitHub with builds attached.
 
 ## Unreleased
+Fix: a saved game with a cap or garage car colour that isn't a real colour now loads without it.
 New, in the Unreal build's source: shoot from the car in the first cop chase. Look back, left click, and six hits stop the cop car. Not in a packaged build yet.
 New: when you play online, other players on foot are solid. You bump into them and step around them instead of walking through.
 Fix: the sky's lighting now updates a little at a time as the day passes, not all at once every four seconds. This should remove a regular stutter.
