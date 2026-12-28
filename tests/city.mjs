@@ -24,6 +24,8 @@ try {
   page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
   // The static test server has no multiplayer backend.
   await page.routeWebSocket('**/ws', () => {});
+  // The first two missions are done, so the evade mission is the one running.
+  await page.addInitScript(() => { localStorage.setItem('vv-mission-deliver', '1'); localStorage.setItem('vv-mission-taxi', '1'); });
   await page.goto(`http://127.0.0.1:${server.address().port}/city.html`);
   await page.waitForFunction(() => !!window.S, null, { timeout: 90000 });
   assert.equal(await page.locator('#load').count(), 0, 'city finishes booting');
@@ -73,8 +75,13 @@ try {
     leave();
     return inRoomState() === null && S.p.distanceTo(back) < 2 && !solid(S.p.x, S.p.y);
   }), 'leave returns outside on open ground');
+  await page.evaluate(() => { P.stars = 3; P.starT = 40; });
+  await page.waitForFunction(() => document.getElementById('hud').textContent.includes('Lose the cops'), null, { timeout: 180000 });
+  const before = await page.evaluate(() => { P.stars = 0; P.starT = 0; return P.cash; });
+  await page.waitForFunction(() => localStorage.getItem('vv-mission-evade') === '1', null, { timeout: 180000 });
+  assert.equal(await page.evaluate(() => P.cash) - before, 500, 'losing the cops passes the evade mission');
   assert.deepEqual(errors, [], 'no boot or gameplay errors');
-  console.log('PASS city boot, spawn, walking, enter, rob, cops, leave');
+  console.log('PASS city boot, spawn, walking, enter, rob, cops, leave, evade mission');
 } finally {
   await browser?.close();
   await new Promise(resolve => server.close(resolve));

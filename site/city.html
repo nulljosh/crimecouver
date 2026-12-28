@@ -842,9 +842,12 @@ function jobTick() { const now = performance.now();
   if (P.stars) return; const i = JOBS.indexOf(JOB);
   if (now - (P.bustedAt || 0) < 1500) { toast(JOB.lose); beacons[i].visible = true; } else { P.cash += JOB.pay; toast(JOB.win); try { localStorage.setItem("vv-job-" + JOB.id, "1"); } catch {} }
   JOB = null; }
-// the first play.html missions on the real streets, in order: Deliver a car, then Taxi. A beacon shows up 300 to 700 m away
-// on a downtown road; get in a car and drive there. Each is done once per browser, like the jobs.
-const DELIVER = { pay: 250, done: "vv-mission-deliver" }, TAXI = { pay: 300, done: "vv-mission-taxi" }; let MISSION = null;
+// the first play.html missions on the real streets, in order: Deliver a car, Taxi, then Evade. For the first two a beacon shows up
+// 300 to 700 m away on a downtown road; get in a car and drive there. Evade has no beacon: get 3 stars, then lose the cops.
+// Each is done once per browser, like the jobs.
+const DELIVER = { pay: 250, done: "vv-mission-deliver", line: "Deliver a car to the beacon", start: "Mission: get in a car and drive it to the beacon. Pays $250", win: "Mission passed. The car is delivered. +$250" },
+  TAXI = { pay: 300, done: "vv-mission-taxi", line: "Taxi: pick up the fare at the beacon (in a car)", start: "Mission: taxi. Pick up the fare at the beacon in a car. Pays $300", win: "Mission passed. The fare is dropped off. +$300" },
+  EVADE = { pay: 500, done: "vv-mission-evade", line: "Get 3 stars (rob a till, then knock out the clerk), then lose the cops", start: "Mission: get 3 stars, then lose the cops. Pays $500", win: "Mission passed. You lost the cops. +$500" }; let MISSION = null;
 const missionDone = m => { try { return localStorage.getItem(m.done) === "1"; } catch { return false; } };
 function missionBeacon() {
   const far = []; for (const l of lanes) for (let d = 0; d < l.L; d += 40) { const q = laneAt(l, d, 1, 0), dd = Math.hypot(q.x - S.p.x, q.z - S.p.y); if (dd > 300 && dd < 700) far.push(q); }
@@ -855,16 +858,23 @@ function missionBeacon() {
 }
 function missionStart() {
   if (AREA !== "vancouver") return;
-  const m = [DELIVER, TAXI].find(m => !missionDone(m)), b = m && missionBeacon(); if (!b) return;
-  MISSION = { ...b, m, line: m === TAXI ? "Taxi: pick up the fare at the beacon (in a car)" : "Deliver a car to the beacon" };
-  toast(m === TAXI ? `Mission: taxi. Pick up the fare at the beacon in a car. Pays $${TAXI.pay}` : `Mission: get in a car and drive it to the beacon. Pays $${DELIVER.pay}`);
+  const m = [DELIVER, TAXI, EVADE].find(m => !missionDone(m)), b = m === EVADE ? {} : m && missionBeacon(); if (!b) return;
+  MISSION = { ...b, m, line: m.line }; toast(m.start);
 }
 function missionTick() {
-  const M = MISSION; if (!M || !S.driving || Math.hypot(S.p.x - M.at.x, S.p.y - M.at.z) > 20) return;
-  if (M.m === TAXI && !M.fare) { const b = missionBeacon(); if (!b) return; scene.remove(M.g); MISSION = { ...b, m: TAXI, fare: true, line: "Taxi: drop the fare at the beacon" }; toast(MISSION.line); return; }
-  MISSION = null; scene.remove(M.g); P.cash += M.m.pay; toast(M.m === TAXI ? `Mission passed. The fare is dropped off. +$${TAXI.pay}` : `Mission passed. The car is delivered. +$${DELIVER.pay}`);
+  const M = MISSION; if (!M) return;
+  if (M.m === EVADE) {
+    if (!M.chase) { if (P.stars >= 3 && !inRoom) { M.chase = true; M.line = "Lose the cops"; toast(M.line); } return; } // the chase starts on the street: waiting out the stars in the shop doesn't count
+    if (P.stars) return;
+    if (performance.now() - (P.bustedAt || 0) < 1500) { M.chase = false; M.line = EVADE.line; return; } // busted isn't losing them: start over
+  } else {
+    if (!S.driving || Math.hypot(S.p.x - M.at.x, S.p.y - M.at.z) > 20) return;
+    if (M.m === TAXI && !M.fare) { const b = missionBeacon(); if (!b) return; scene.remove(M.g); MISSION = { ...b, m: TAXI, fare: true, line: "Taxi: drop the fare at the beacon" }; toast(MISSION.line); return; }
+    scene.remove(M.g);
+  }
+  MISSION = null; P.cash += M.m.pay; toast(M.m.win);
   try { localStorage.setItem(M.m.done, "1"); } catch {}
-  if (M.m === DELIVER) setTimeout(missionStart, 3000); // let the pass message be read before the next one
+  if (M.m !== EVADE) setTimeout(missionStart, 3000); // let the pass message be read before the next one
 }
 missionStart();
 function copTick(dt, now) {
