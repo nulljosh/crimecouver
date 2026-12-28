@@ -25,6 +25,7 @@ Three versions of one game, sharing the same rules and map data.
 | Pants carve | `unreal/pants.py` | Carves pants from the body mesh in Blender: height band waist 100 to ankle -5, offset 3 cm. |
 | Pants import | `unreal/pants_install.py` | Imports carved pants with Interchange FBX onto the polo skeleton. |
 | Hoodie | `unreal/polo.py -- hoodie`, `unreal/hoodie_install.py` | Grey hoodie cut and skinned like the polo, with the Gastown Polo bear logo (`unreal/logo_png.mjs`) on the chest. Starts hidden, so the polo stays on. Not yet run in Blender or Unreal. |
+| Crewneck | `unreal/polo.py -- crewneck`, `unreal/crewneck_install.py` | Black crewneck over a white collar, cut and skinned like the polo. Made with `CREWNECK=1 sh unreal/avatar.sh`. Starts hidden, so the polo stays on. Not yet run in Blender or Unreal. |
 | Mission dialogue | `unreal/employees.dsl` | DSL draft for mission one characters and dialogue with Apple Store employees. |
 | Mission one | `unreal/mission1.dsl` | Mission one script: rob Apple Store, two chasing employees, gun tutorial. |
 
