@@ -21,13 +21,16 @@ try {
   const page = await browser.newPage({ viewport: { width: 640, height: 360 } });
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
-  page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
+  page.on('console', message => { if (message.type() === 'error') errors.push(`${message.text()} (${message.location().url})`); });
   // The static test server has no multiplayer backend.
   await page.routeWebSocket('**/ws', () => {});
   // The first two missions are done, so the evade mission is the one running.
   await page.addInitScript(() => { localStorage.setItem('vv-mission-deliver', '1'); localStorage.setItem('vv-mission-taxi', '1'); });
   await page.goto(`http://127.0.0.1:${server.address().port}/city.html`);
-  await page.waitForFunction(() => !!window.S, null, { timeout: 90000 });
+  // A script that fails to download or throws leaves the page waiting forever, so say what the page reported.
+  await page.waitForFunction(() => !!window.S, null, { timeout: 90000 }).catch(error => {
+    throw new Error(`city did not boot. Page errors: ${errors.join('; ') || 'none, so it was still loading or too slow'}`, { cause: error });
+  });
   assert.equal(await page.locator('#load').count(), 0, 'city finishes booting');
   assert(await page.evaluate(() => !solid(S.p.x, S.p.y)), 'spawn is open ground');
   const start = await page.evaluate(() => ({ x: S.p.x, y: S.p.y }));
