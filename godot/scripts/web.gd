@@ -98,7 +98,7 @@ func first_map() -> Dictionary:
 func _where() -> Vector2:
 	var h: Dictionary = main.handoff
 	if h.is_empty() and not play: return Vector2(main.FLY.x, main.FLY.z)  # the title
-	if h.has("lat") and not h.has("switch") and not h.get("resume", false): return main.from_latlon(Vector2(h.lat, h.lon), main.area)
+	if h.has("lat") and not h.has("switch") and not h.get("resume", false) and not main.areas.is_empty(): return main.from_latlon(Vector2(h.lat, h.lon), main.area)  # (no list of towns: no way to place the car by lat and lon)
 	var s: Dictionary = h if not h.is_empty() else main.read_save(main.SAVE); var name: String = h.get("switch", s.get("who", "Joshua"))
 	var at = s.get("spots", {}).get(name)
 	if at != null and s.get("areas", {}).get(name, main.area) == main.area and not h.get("fresh", false): return Vector2(at[0], at[1])
