@@ -6,14 +6,18 @@ source FBX bone rest positions -- object world matrices carry the cm->m scale, s
 vertex coords and armature bone head_local/tail_local numbers are directly comparable.
 Add `-- hoodie` to the command for the grey hoodie instead (long sleeves, hood down, Gastown Polo
 logo on the chest). It writes hoodie.fbx and hoodie_*.png, cut and skinned the same way.
+Add `-- crewneck` for the black crewneck over a white collar (long sleeves). It writes crewneck.fbx and crewneck_*.png.
 """
 import bpy, bmesh, math, os, sys
 import numpy as np
 from mathutils import Vector, kdtree
 from mathutils.bvhtree import BVHTree
 
-HOODIE = "--" in sys.argv and "hoodie" in sys.argv[sys.argv.index("--") + 1:]
-GARMENT = "hoodie" if HOODIE else "polo"
+ARGS = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+HOODIE = "hoodie" in ARGS
+CREWNECK = "crewneck" in ARGS and not HOODIE
+LONG = HOODIE or CREWNECK    # long sleeves, worn over the waistband
+GARMENT = "hoodie" if HOODIE else "crewneck" if CREWNECK else "polo"
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BODY_FBX = os.path.join(REPO, "unreal/assets/joshua_body_v4.fbx")
 LOGO_PNG = os.path.join(REPO, "unreal/assets/gastown_polo.png")  # from unreal/logo_png.mjs
@@ -34,8 +38,8 @@ SLEEVE_RADIUS = 13.0         # max dist from upperarm bone axis kept as "sleeve"
 ARM_RADIUS = 9.0             # past the cuff, this close to the arm axis is bare arm, never "torso"
 CLOTH_OFFSET = 2.0           # cm; 4.5 ballooned the chest into a bust
 FRONT_SIGN = -1.0            # -Y is front (checked against renders below)
-if HOODIE:
-    SLEEVE_T_MAX = 0.92      # fraction of elbow->wrist: a long sleeve
+if LONG:
+    SLEEVE_T_MAX = 0.92     # fraction of elbow->wrist: a long sleeve
     CLOTH_OFFSET = 3.5       # looser than the polo, and outside the jeans (3.0)
 LOGO_SIZE = 8.0              # chest logo, square
 
@@ -47,7 +51,7 @@ arm = bpy.data.objects["root"]
 # cuts follow the rig, so a rebuilt body keeps the fit (the 2026-10-01 scoop neck was a cut tuned for the old body)
 _B = arm.data.bones
 NECK_CUT_Z = _B["neck_01"].head_local.z - 2.0
-HEM_Z = _B["pelvis"].head_local.z + (-2.0 if HOODIE else 4.0)  # the hoodie hangs over the waistband
+HEM_Z = _B["pelvis"].head_local.z + (-2.0 if LONG else 4.0)  # the hoodie and crewneck hang over the waistband
 body = next(o for o in bpy.data.objects if o.type == "MESH" and o.name.endswith("_LOD1"))  # export names vary
 
 # "SKM_Joshua_BodyMesh" is a wrapper empty carrying the cm->m (0.01) scale; "root" (the
@@ -78,8 +82,8 @@ shoulder_l, elbow_l = bpos("upperarm_l", "head"), bpos("lowerarm_l", "head")
 shoulder_r, elbow_r = bpos("upperarm_r", "head"), bpos("lowerarm_r", "head")
 # arm segments the sleeves cover, and the segment on each side that the cuff cuts across
 SLEEVES = CUFFS = [(shoulder_l, elbow_l), (shoulder_r, elbow_r)]
-if HOODIE:
-    CUFFS = [(elbow_l, bpos("hand_l")), (elbow_r, bpos("hand_r"))]
+if LONG:
+    CUFFS =[(elbow_l, bpos("hand_l")), (elbow_r, bpos("hand_r"))]
     SLEEVES = SLEEVES + CUFFS
 
 def sleeve_test(co, shoulder, elbow):
@@ -210,8 +214,8 @@ def extrude_ring(edges, offset_fn):
 # a single ring keeps the collar band manifold and well-weighted; a second folded-out
 # ring pinched at the shoulder corners (where the neck loop is sharply non-circular) and
 # that pinch tore open under a pose, so the collar stays a simple raised stand.
-if not HOODIE:
-    extrude_ring(neck_loop_edges, lambda co: co + Vector((0, 0, 1.0)) + radial_out(co) * 0.5)
+if GARMENT == "polo":
+    extrude_ring(neck_loop_edges,lambda co: co + Vector((0, 0, 1.0)) + radial_out(co) * 0.5)
 
 # ---- hoodie: the hood lies down behind the neck. Each ring is (out, up) in cm at the front and
 # at the back, eased between the two, so the back folds over into a hood and the front stays a
@@ -230,6 +234,18 @@ if HOODIE:
     ring = neck_loop_edges
     for front, back in HOOD_RINGS:
         _, ring = extrude_ring(ring, hood_offset(front, back))
+
+# ---- crewneck: a black rib that turns in toward the neck, then the white shirt collar standing
+# up out of it. Each ring is (out, up) in cm; the last one is the collar (material slot 1) ------
+CREW_RINGS = [(0.3, 0.8), (-1.5, 0.2), (0.0, 2.5)]
+
+if CREWNECK:
+    ring = neck_loop_edges
+    for out, up in CREW_RINGS:
+        _, ring = extrude_ring(ring, lambda co: co + radial_out(co) * out + Vector((0, 0, up)))
+    for e in ring:
+        for f in e.link_faces:
+            f.material_index = 1
 
 # ---- placket: 3-button strip at the front of the neck ----------------------------------
 # anchor it to the real chest surface (sampled from the body mesh) instead of a guessed
@@ -252,7 +268,7 @@ def add_box(center, size):
     bmesh.ops.translate(bm, vec=center, verts=verts)
     return verts
 
-if not HOODIE:
+if GARMENT == "polo":
     placket_z = NECK_CUT_Z - 8.0
     placket_y = front_surface_y(placket_z) + FRONT_SIGN * 2.4
     add_box(Vector((0.0, placket_y, placket_z)), Vector((1.6, 0.5, 8.0)))
@@ -306,6 +322,13 @@ if HOODIE:
     logo.node_tree.links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
     logo.node_tree.links.new(tex.outputs["Alpha"], bsdf.inputs["Alpha"])
     polo.data.materials.append(logo)
+if CREWNECK:
+    collar = bpy.data.materials.new("CrewneckCollar")  # crewneck_install.py finds the slot by this name
+    collar.use_nodes = True
+    bsdf = next(n for n in collar.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
+    bsdf.inputs["Base Color"].default_value = (0.85, 0.85, 0.83, 1.0)
+    bsdf.inputs["Roughness"].default_value = 0.8
+    polo.data.materials.append(collar)
 
 # ---- smooth: subdivide once and apply so it reads as fabric, not skin -----------------
 subsurf = polo.modifiers.new("Smooth", type="SUBSURF")
@@ -394,7 +417,7 @@ SAMPLE_POSES = [
     ("r45", {"upperarm_r": (45.0, 0.0, 0.0)}),
     ("twist", {"spine_03": (30.0, 0.0, 0.0)}),
 ]
-if HOODIE:  # long sleeves cross the elbow, so the fit has to see it move
+if LONG:  # long sleeves cross the elbow, so the fit has to see it move
     SAMPLE_POSES += [("elbow_l", {"lowerarm_l": (45.0, 0.0, 0.0)}), ("elbow_r", {"lowerarm_r": (45.0, 0.0, 0.0)})]
 
 sdmod = polo.modifiers.new("SurfaceBind", type="SURFACE_DEFORM")
