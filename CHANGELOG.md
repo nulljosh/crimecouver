@@ -3,6 +3,7 @@
 All the releases, newest first. Every version is tagged on GitHub with builds attached.
 
 ## Unreleased
+New: a pistol on the real-streets map (city.html). On foot, press Space, click once the mouse is captured, or tap Shoot. It hits people indoors and on the sidewalk, and shooting someone brings the cops.
 Fix: in the browser, arriving from another town when the list of towns fails to load no longer hits a script error while choosing where to start.
 Fix: a saved game with a cap or garage car colour that isn't a real colour now loads without it.
 New, in the Unreal build's source: shoot from the car in the first cop chase. Look back, left click, and six hits stop the cop car. Not in a packaged build yet.

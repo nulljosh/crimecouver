@@ -83,8 +83,18 @@ try {
   const before = await page.evaluate(() => { P.stars = 0; P.starT = 0; return P.cash; });
   await page.waitForFunction(() => localStorage.getItem('vv-mission-evade') === '1', null, { timeout: 180000 });
   assert.equal(await page.evaluate(() => P.cash) - before, 500, 'losing the cops passes the evade mission');
+  const shot = await page.evaluate(() => {
+    enter([...poisIn].find(([, places]) => places.some(p => /7[ -]?eleven/i.test(p.name)))[0]);
+    const clerk = actorsNow().find(a => a.role === 'clerk');
+    S.p.set(clerk.m.position.x, clerk.m.position.z + 1);
+    S.a = -Math.PI / 2;
+    const mag = P.mag, hp = clerk.hp;
+    shoot();
+    return { spent: mag - P.mag, hurt: hp - clerk.hp };
+  });
+  assert.deepEqual(shot, { spent: 1, hurt: 1 }, 'the pistol spends a round and hits the clerk');
   assert.deepEqual(errors, [], 'no boot or gameplay errors');
-  console.log('PASS city boot, spawn, walking, enter, rob, cops, leave, evade mission');
+  console.log('PASS city boot, spawn, walking, enter, rob, cops, leave, evade mission, pistol');
 } finally {
   await browser?.close();
   await new Promise(resolve => server.close(resolve));
