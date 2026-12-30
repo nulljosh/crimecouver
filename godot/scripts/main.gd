@@ -2482,7 +2482,10 @@ func _qa_maker(check: Callable) -> void:
 	var had: int = cash; var e: Array = M.play("title: QA\nMom: Hello.\nwait 1 second\nget 1 star\nlose the cops\npays $300\nending: Done.")
 	for k in 40:  # until the star lands: exactly enough ticks was one short when a step boundary fell badly
 		if A.wanted == 0: A._mission(0.1)
-	var starred: bool = A.wanted == 1; A.wanted = 0; A._mission(0.1); A._mission(0.1)
+	var starred: bool = A.wanted == 1
+	for k in 40:  # likewise until it pays: the heat drops, the line plays, the money lands
+		if not A.mission.get("passed", false): A.wanted = 0; A._mission(0.1)
+	if not A.mission.get("passed", false): print("maker stuck on ", A.mission.get("id", "nothing"), " step ", A.step())
 	check.call(e.is_empty() and starred and A.mission.get("passed", false) and cash == had + 300 and not "QA" in str(A.done), "a mission you wrote plays start to finish and pays (%s, starred %s, passed %s, paid $%d)" % [str(e), starred, A.mission.get("passed", false), cash - had])
 	M.stop(); A.end_mission(); A.wanted = 0; A.banner_t = 0.0; ui.hang_up()
 	var was_mode: String = ui.mode; M.page(ui.clear); var eds: Array = ui.find_children("*", "TextEdit", true, false)
