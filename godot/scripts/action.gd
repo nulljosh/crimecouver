@@ -889,6 +889,7 @@ func shoot() -> void:
 		elif r.kind != "none":
 			D.impact(r.at, r.normal, r.kind, r.get("car"))
 			if r.kind == "world" and main.shops: main.shops.shot(r.at)  # a gas pump
+			if r.kind == "world" and city.store and city.store.in_door(r.at): _break_in()
 	if shot_snd.stream != shot_snds[weapon]: shot_snd.stream = shot_snds[weapon]
 	shot_snd.global_position = muzzle; shot_snd.pitch_scale = randf_range(0.95, 1.05); shot_snd.play()
 	h.pitch = clampf(h.pitch + W.kick, -1.3, 0.9); h.yaw += randf_range(-0.005, 0.005) * (1.0 + W.kick * 40.0); h.shake = maxf(h.shake, 0.08 + W.kick * 2.0)  # kick
@@ -995,6 +996,7 @@ func _tracer(a: Vector3, b: Vector3) -> void:
 func use(quick := false) -> void:
 	var h := hero()
 	if car == null and main.house and main.house.talk(): return
+	if car == null and city.store and city.store.at_door(h.global_position): _break_in(); return
 	if car == null and not contact.is_empty() and here().distance_to(contact.at) < TALK: talk(); return
 	if car and mission.has("ride") and not quick and absf(car_v) > 0.5: _say("DAD'S DRIVING", "Stay in. Shoot."); return  # stopped, you can hop out (a vest he can't reach from the seat)
 	if car:  # get out on the kerb side
@@ -1147,6 +1149,13 @@ func _climb(h: Node3D, c: Node3D, out: bool) -> void:
 	if out:
 		Driver.unseat(c)
 		h.model.rotation.y = c.rotation.y + PI + h.turn; h._play("idle"); h.visible = true
+
+## The Orchard Store's door goes in. Doing it is the job: whatever else you were on can wait.
+func _break_in() -> void:
+	city.store.smash()
+	D.burst(Vector3(city.store.DOOR.x, 1.6, city.store.DOOR.y), Color(0.82, 0.92, 1.0), 90, 6.0, 1.4, 0.07)
+	_door(Vector3(city.store.DOOR.x, 1.0, city.store.DOOR.y)); hero().shake = 0.5
+	if mission.get("id", "") != "after_hours": run_mission(MISSIONS.after_hours, "after_hours")
 
 ## How fast a car can turn at speed v, in radians a second: tight when slow, and no more than the tyres hold when fast.
 static func turn_rate(v: float) -> float: return minf(1.9 * minf(absf(v) / 6.0, 1.0), 18.0 / maxf(absf(v), 1.0))
@@ -1893,6 +1902,24 @@ const MISSIONS := {
 			{"type": "drive_to", "at": "start", "r": 14.0, "slow": 4.0, "text": "Get the phone home"},
 		],
 	},
+	"after_hours": {  # the break-in: also starts from the store's door whenever you like (_break_in)
+		"hero": "Joshua", "giver": "SARAH", "title": "AFTER HOURS", "sub": "The Orchard Store's alarm runs on firmware from 2019. Break the door, clear the tables, leave.",
+		"places": {"door": [-1.5, 15, "in"], "t1": [5.5, 9.5, "in"], "t2": [12.0, 9.5, "in"], "t3": [12.0, 21.0, "in"], "t4": [5.5, 21.0, "in"], "fence": [715, -129, "curb"]},
+		"reward": 6000, "passed": "Six thousand dollars for somebody else's laptops.",
+		"fail": ["CANUCKED", "BOOKED"],
+		"steps": [
+			{"type": "walk_to", "at": "door", "r": 4.0, "text": "Go to the Orchard Store's door"},
+			{"type": "smash", "at": "door", "text": "Smash the door (E)"},
+			{"type": "pickup", "at": "t1", "color": "#d6dade", "text": "Grab the laptops"},
+			{"type": "pickup", "at": "t2", "color": "#3aa0ff", "text": "Grab the phones"},
+			{"type": "pickup", "at": "t3", "color": "#7ed957", "text": "Grab the tablets"},
+			{"type": "pickup", "at": "t4", "color": "#c9a227", "text": "Grab the watches"},
+			{"type": "stars", "n": 3, "text": "Get out", "say": ["SILENT ALARM", "It was not silent."]},
+			{"type": "steal", "text": "Get a car (E)"},
+			{"type": "lose_stars", "at": "fence", "text": "Lose the cops"},
+			{"type": "drive_to", "at": "fence", "r": 16.0, "slow": 4.0, "text": "Take it all to the fence by the Steam Clock"},
+		],
+	},
 }
 
 var done: Array = []          # ids of passed missions, saved with the game
@@ -1994,7 +2021,7 @@ func _intro() -> void:
 
 func _place(spec, home: Vector2) -> Vector2:
 	if spec is Array:
-		if spec.size() > 2 and spec[2] == "water": return Vector2(spec[0], spec[1])  # a point on the water, as given (a boat or its route)
+		if spec.size() > 2 and spec[2] in ["water", "in"]: return Vector2(spec[0], spec[1])  # a point on the water, as given (a boat or its route)
 		var q: Vector2 = city.open_spot(Vector2(spec[0], spec[1]))
 		if spec.size() > 3: q = city.open_spot(q + street_dir(q) * float(spec[3]))  # [x, z, "curb", m]: m metres down the same street
 		return preload("res://scripts/player.gd").curb(city, q) if spec.size() > 2 and spec[2] == "curb" else q
@@ -2240,6 +2267,7 @@ func _mission(dt: float) -> void:
 			for t in ts:
 				if not t.dead: ok = false
 		"pickup": ok = car == null and pos.distance_to(at) < 2.2
+		"smash": ok = city.store == null or not city.store.intact
 		"chase":
 			var tn: Node3D = mission.target.node; var tp := Vector2(tn.global_position.x, tn.global_position.z)
 			for mk in mission.markers: mk.global_position = Vector3(tp.x, 20.0, tp.y)
@@ -2485,6 +2513,9 @@ func _seats() -> void:
 func _physics_process(dt: float) -> void:
 	if main.state != "play" or hero() == null: return
 	_seats()
+	if city.store:
+		var at: Vector3 = hero().global_position
+		city.store.prompt.visible = car == null and city.store.at_door(at); city.store.relock(at)
 	cool -= dt; banner_t -= dt; clock += dt
 	if not epilogue.is_empty() and banner_t <= 0.0: _epilogue()
 	_populate(dt); _walk(dt); traffic.tick(dt)

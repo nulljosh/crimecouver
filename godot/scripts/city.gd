@@ -11,6 +11,10 @@ const WET_GRID := 250.0   # water polygons can be whole bays: a coarse grid keep
 const ROAD_W := {"trunk": 16.0, "primary": 14.0, "secondary": 12.0, "tertiary": 10.0, "residential": 8.0, "unclassified": 8.0,
 	"living_street": 6.0, "service": 4.5, "pedestrian": 5.0, "footway": 1.8}
 const FOOT := ["footway", "pedestrian"]
+const Store := preload("res://scripts/store.gd")
+const Gallery := preload("res://scripts/gallery.gd")
+var store: Node3D   # downtown only
+var downtown := false
 const HALLS := ["Waterfront Station"]   # buildings you can walk into: a shell with doorways and a furnished hall inside
 const FREEWAY := ["motorway", "motorway_link", "trunk_link"]
 const SIDEWALK := 2.4          # concrete each side of every drivable, non-service road
@@ -54,9 +58,11 @@ var stats := {}
 func clear() -> void:
 	for c in get_children(): c.queue_free()
 	_blds.clear(); _live.clear(); _feet.clear(); _todo.clear(); _at = Vector2i.MAX
+	store = null
 	_blocks.clear(); _wet.clear(); _lot_grid.clear(); _forest.clear(); _streets.clear(); _road_pts.clear(); _open_grid.clear(); named.clear(); kerb_pts = PackedVector2Array(); _drive.clear(); stats.clear()
 
 func build(d: Dictionary) -> void:
+	var o: Array = d.get("origin", [0.0, 0.0]); downtown = absf(float(o[0]) - 49.2833) < 0.001 and absf(float(o[1]) + 123.1187) < 0.001
 	clear()
 	if d.has("origin"): origin = Vector2(d.origin[0], d.origin[1])
 	suburb = origin.y > -122.95 and not d.has("scale")
@@ -843,6 +849,13 @@ func _buildings(list: Array) -> void:
 		if suburb and h == 9.0 and not b.has("k"): h = 5.0 if brookswood or seed < 0.55 else 6.4  # nobody measured it, and out here that means one or two storeys
 		if suburb and h == 18.0 and b.get("k", "") in ["commercial", "office", "apartments"]: h = 10.0 if b.k == "apartments" else 6.0  # 18 m is tools/osm.py's guess for downtown: it put a seven-storey block by the Brookswood Starbucks
 		var pick: int = int(b.rp) if b.has("rp") else rng.randi()
+		if downtown and h < 20.0 and Geometry2D.is_point_in_polygon(Store.AT, poly):  # the Orchard Store takes this block's corner
+			var rest: Array = Geometry2D.clip_polygons(poly, PackedVector2Array(Store.LOT))
+			rest.sort_custom(func(p, q): return p.size() > q.size())
+			if not rest.is_empty():
+				store = Store.new(); add_child(store); store.build(self, h); poly = rest[0]
+		if downtown and String(b.get("n", "")).begins_with("Former Vancouver Law Courts"):
+			var g := Gallery.new(); add_child(g); g.build(self, poly); continue
 		if String(b.get("n", "")) in HALLS: _hall(poly, h, String(b.n)); continue  # walk-in landmarks get a hollow hall instead of a block
 		var area := 0.0
 		for i in poly.size(): area += poly[i].cross(poly[(i + 1) % poly.size()])
@@ -879,7 +892,7 @@ func _buildings(list: Array) -> void:
 			var e := (c - a)
 			if e.length() < 0.05: continue
 			var out := Vector3(e.y, 0, -e.x).normalized() * (-1.0 if area > 0.0 else 1.0)
-			if h < 40.0 and e.length() > 4.0: fronts.append([a, c, out, h, seed])
+			if h < 40.0 and e.length() > 4.0 and not (downtown and store and Rect2(-1, 2, 20, 27).has_point((a + c) * 0.5)): fronts.append([a, c, out, h, seed])  # no awnings poking into the store
 		var fa: float = absf(area) * 0.5; var rf := []
 		var strip := false
 		if not _stores.is_empty():

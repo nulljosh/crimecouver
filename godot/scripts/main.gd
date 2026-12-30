@@ -1339,7 +1339,7 @@ func _qa_runner(check: Callable) -> void:
 	var calls := 0
 	for mid in A.MISSIONS: for st in A.MISSIONS[mid].steps: if st.has("call"): calls += 1
 	check.call(calls >= 8, "Mom calls during the story missions (%d calls)" % calls)
-	var kinds := ["steal", "drive_to", "walk_to", "kill", "chase", "foot_chase", "pickup", "stars", "lose_stars", "hold", "gull", "switch", "race", "ride"]
+	var kinds := ["steal", "drive_to", "walk_to", "smash", "kill", "chase", "foot_chase", "pickup", "stars", "lose_stars", "hold", "gull", "switch", "race", "ride"]
 	var odd := []  # every step is a kind the runner knows, at a place the mission names ("drop" only after something drops it)
 	for mid in A.MISSIONS:
 		var md: Dictionary = A.MISSIONS[mid]; var have: Array = md.get("places", {}).keys()
@@ -1378,6 +1378,14 @@ func _qa_runner(check: Callable) -> void:
 	check.call(ride != null and ride.get_meta("kind", "") == HEROES[who].get("ride", ride.get_meta("kind", "")) and ride.get_meta("mine", "") == who and Vector2(ride.global_position.x, ride.global_position.z).distance_to(A.here()) < 40.0, "texting a buddy leaves your own car nearby and marks it on the map")
 	if ride: A.cars.erase(ride); ride.queue_free()
 	A.car = in0
+	if area == "downtown":  # the Orchard Store: walls stop you, E breaks the door and starts the job, the tables can be reached
+		var st = city.store; var was: Dictionary = A.mission
+		check.call(st != null and st.intact and city.blocked(Vector2(9.0, 3.0)) and city.blocked(Vector2(0.0, 24.0)) and not city.blocked(st.TABLES[0] + Vector2(1.6, 0.0)), "the Orchard Store stands at Howe and Georgia: glass walls, an open floor")
+		var here_was: Vector3 = player.global_position
+		player.global_position = Vector3(st.DOOR.x - 1.2, 0.2, st.DOOR.y); A.mission = {}; A.use()
+		check.call(not st.intact and A.mission.get("id", "") == "after_hours", "E at the door smashes it and starts After Hours")
+		A.end_mission(); st.relock(Vector3(999, 0, 999)); check.call(st.intact, "it locks up again once you're long gone")
+		A.mission = was; player.global_position = here_was
 	var keep: Dictionary = A.mission; A.mission = {}; A.offer("genius_bar")  # (the job under test carries on after)
 	check.call(not A.contact.is_empty() and A.contact.name in A.objective(), "a job waits with a person to talk to (%s)" % A.objective())
 	A.talk()

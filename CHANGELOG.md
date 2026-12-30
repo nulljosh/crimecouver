@@ -3,6 +3,8 @@
 All the releases, newest first. Every version is tagged on GitHub with builds attached.
 
 ## Unreleased
+New: the Orchard Store is a real glass store at Howe and Georgia. Break the door and clear the tables (After Hours).
+New: the art gallery has its columns, steps, copper roof and dome.
 Better: the browser game is Brookswood. You start there on any device and stay there, so it loads faster.
 Better: less on screen. Heroes no longer crack a line when you take a car or pick up stars, and posts about you no longer pop into the corner (they are on the pause screen).
 New: you can see who is driving. Every moving car has someone at the wheel, you included, and Dad drives while you shoot.
