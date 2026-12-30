@@ -214,6 +214,7 @@ func build(city: Node) -> void:
 		if not c.lamps.is_empty(): _multi(pool, c.lamps, 0.1, false, k); lamp_at[k] = c.lamps
 		n += c.trees.size() + c.lamps.size()
 	if city.origin.is_equal_approx(Vector2(49.2833, -123.1187)): _landmarks()  # downtown's towers sit in downtown's coordinates
+	if city.origin.is_equal_approx(Vector2(49.0757, -122.6688)): _rec_centre()
 	_mountains(); _sky_life()
 	font = load("res://assets/SeawallText.ttf")  # shop signs in the text face, not the tall logo type
 	for i2 in 36:
@@ -296,6 +297,27 @@ func _solid(mesh: PrimitiveMesh, col: Color, pos: Vector3, emit := 0.0) -> MeshI
 	var m := _mat(col); m.roughness = 0.6
 	if emit > 0.0: m.emission_enabled = true; m.emission = col; m.emission_energy_multiplier = emit
 	mesh.material = m; var mi := MeshInstance3D.new(); mi.mesh = mesh; add_child(mi); mi.position = pos; return mi
+
+## Brookswood's rec centre (OpenStreetMap's outline): the rink is the south half under a green peaked metal roof, the
+## halls are the flat brown half behind it. The ridge runs along the building.
+func _rec_centre() -> void:
+	var g := _mat(Color("#5fae86")); g.roughness = 0.55; g.metallic_specular = 0.4; g.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var x0 := 1200.0; var x1 := 1287.4; var z0 := -361.6; var z1 := -318.0; var mid := (z0 + z1) * 0.5; var lo := 5.3; var hi := 10.6
+	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var quad := func(a: Vector3, b: Vector3, c: Vector3, d: Vector3):
+		var nn := (b - a).cross(c - a).normalized(); if nn.y < 0.0: nn = -nn
+		for q in [a, b, c, a, c, d]: st.set_normal(nn); st.add_vertex(q)
+	for z in [z0, z1]: quad.call(Vector3(x0, lo, z), Vector3(x1, lo, z), Vector3(x1, hi, mid), Vector3(x0, hi, mid))
+	for x in [x0, x1]:
+		for q in [Vector3(x, lo, z0), Vector3(x, lo, z1), Vector3(x, hi, mid)]: st.set_normal(Vector3(signf(x - 1240.0), 0, 0)); st.add_vertex(q)
+	st.set_material(g); var roof := MeshInstance3D.new(); roof.mesh = st.commit(); add_child(roof)
+	var rib := BoxMesh.new(); rib.size = Vector3(0.08, 0.07, Vector2(z1 - mid, hi - lo).length()); rib.material = g   # standing seams
+	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = rib; mm.instance_count = 60; var tilt := atan2(hi - lo, z1 - mid)
+	for i in 60:
+		var south := i % 2 == 0
+		mm.set_instance_transform(i, Transform3D(Basis(Vector3.RIGHT, tilt if south else -tilt), Vector3(lerpf(x0, x1, (i / 2 + 0.5) / 30.0), (lo + hi) * 0.5 + 0.03, (mid + (z1 if south else z0)) * 0.5)))
+	var ribs := MultiMeshInstance3D.new(); ribs.multimesh = mm; ribs.visibility_range_end = 260.0; add_child(ribs)
+	var flat := BoxMesh.new(); flat.size = Vector3(66.4, 0.12, 33.6); _solid(flat, Color("#6b4236"), Vector3(1236.1, 5.38, -378.5))
 
 ## The skyline people recognise, as simple shapes at their real coordinates.
 func _landmarks() -> void:
@@ -510,8 +532,8 @@ func _process(dt: float) -> void:
 		var l := signs[i]
 		if i >= near.size(): l.visible = false; continue
 		var p: Array = near[i][1]
-		l.text = String(p[3]).to_upper(); l.modulate = SIGN_COL.get(p[2], Color("#f3f1ec")); l.visible = true
-		var flat: bool = p.size() > 5; var board: MeshInstance3D = l.get_child(0); board.visible = flat
+		l.text = String(p[3]).to_upper(); l.modulate = SIGN_COL.get(p[2], Color("#f3f1ec"))
+		var flat: bool = p.size() > 5; l.visible = flat; var board: MeshInstance3D = l.get_child(0); board.visible = flat
 		l.billboard = BaseMaterial3D.BILLBOARD_DISABLED if flat else BaseMaterial3D.BILLBOARD_FIXED_Y
 		l.position = Vector3(p[0] + p[4] * 0.32, 4.25, p[1] + p[5] * 0.32) if flat else Vector3(p[0], 4.6, p[1])
 		l.rotation.y = atan2(p[4], p[5]) if flat else 0.0; l.double_sided = not flat

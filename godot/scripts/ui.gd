@@ -10,6 +10,7 @@ const FOG := Color("#a3a6ad")
 const PAPER := Color("#f3f1ec")
 const INK := Color("#ffffff")
 const RED := Color("#e0362c")
+const JAY := Color("#1B5CFF")   # Scold's blue: the opening and the loading screens
 const PINK := Color("#f2b8c6")
 
 ## The pictures behind the loading card, the opening and the title: all shot in the game (posters.gd, tools/posters.py).
@@ -169,9 +170,9 @@ func _logo(text: String, size: int, col: Color, align := HORIZONTAL_ALIGNMENT_CE
 	l.add_theme_constant_override("outline_size", maxi(4, size / 9)); l.add_theme_color_override("font_outline_color", Color.BLACK)
 	return l
 
-func _wordmark(size: int, align := HORIZONTAL_ALIGNMENT_CENTER) -> VBoxContainer:
+func _wordmark(size: int, align := HORIZONTAL_ALIGNMENT_CENTER, top := RED) -> VBoxContainer:
 	var v := VBoxContainer.new(); v.alignment = BoxContainer.ALIGNMENT_CENTER; v.add_theme_constant_override("separation", -int(size * 0.36))
-	v.add_child(_logo("CRIME", int(size * 1.25), RED, align))
+	v.add_child(_logo("CRIME", int(size * 1.25), top, align))
 	v.add_child(_logo("COUVER", size, INK, align))
 	return v
 
@@ -255,8 +256,8 @@ func _shade(r: Rect2, from: Vector2, to: Vector2, dark := 0.9) -> TextureRect:
 	var tr := TextureRect.new(); tr.texture = t; tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; tr.position = r.position; tr.size = r.size; tr.mouse_filter = Control.MOUSE_FILTER_IGNORE; return tr
 
 ## A caption tag in the corner of a panel: red block, condensed white type.
-func _tag(text: String, size := 22) -> PanelContainer:
-	var p := PanelContainer.new(); var sb := _box(RED, Color(0, 0, 0, 0), 0); sb.content_margin_left = 12; sb.content_margin_right = 12; sb.content_margin_top = 2; sb.content_margin_bottom = 2
+func _tag(text: String, size := 22, col := RED) -> PanelContainer:
+	var p := PanelContainer.new(); var sb := _box(col, Color(0, 0, 0, 0), 0); sb.content_margin_left = 12; sb.content_margin_right = 12; sb.content_margin_top = 2; sb.content_margin_bottom = 2
 	p.add_theme_stylebox_override("panel", sb); p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	p.add_child(_label(text, size, INK, HORIZONTAL_ALIGNMENT_LEFT, _spaced(display, 2))); return p
 
@@ -271,7 +272,7 @@ func _tip_bar(h: float, loading: bool) -> Control:
 	var bg := ColorRect.new(); bg.color = Color(0, 0, 0, .55); bg.set_anchors_preset(Control.PRESET_FULL_RECT); bg.mouse_filter = Control.MOUSE_FILTER_IGNORE; bar.add_child(bg)
 	var row := HBoxContainer.new(); row.position = Vector2(28 * k, 0); row.size = Vector2(s.x - 56 * k, h); row.add_theme_constant_override("separation", int(16 * k)); row.alignment = BoxContainer.ALIGNMENT_BEGIN
 	var slim := main.touch != null and s.x < 700.0; if slim: row.position.x = 12; row.size.x = s.x - 24  # a phone held upright
-	var tag := _tag("TIP", 15 if slim else int(20 * k)); tag.size_flags_vertical = Control.SIZE_SHRINK_CENTER; row.add_child(tag)
+	var tag := _tag("TIP", 15 if slim else int(20 * k), JAY); tag.size_flags_vertical = Control.SIZE_SHRINK_CENTER; row.add_child(tag)
 	var tip := _label(TIPS[_tip], 13 if slim else int(17 * k), PAPER, HORIZONTAL_ALIGNMENT_LEFT); tip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tip.vertical_alignment = VERTICAL_ALIGNMENT_CENTER; tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; tip.size_flags_vertical = Control.SIZE_FILL
 	row.add_child(tip); bar.set_meta("tip", tip); bar.add_child(row)
@@ -284,7 +285,7 @@ func _tip_bar(h: float, loading: bool) -> Control:
 		row.add_child(spin); var w := _label("LOADING", int(22 * k), INK, HORIZONTAL_ALIGNMENT_LEFT, _spaced(display, 3)); w.size_flags_vertical = Control.SIZE_SHRINK_CENTER; w.visible = not slim; row.add_child(w)
 		bar.set_meta("word", w)
 		var track := ColorRect.new(); track.color = Color(INK, .12); track.position = Vector2(0, 0); track.size = Vector2(s.x, 4 * k); bar.add_child(track)
-		var fill := ColorRect.new(); fill.color = RED; fill.size = Vector2(s.x * 0.34, 4 * k); bar.add_child(fill); bar.set_meta("fill", fill)
+		var fill := ColorRect.new(); fill.color = JAY; fill.size = Vector2(s.x * 0.34, 4 * k); bar.add_child(fill); bar.set_meta("fill", fill)
 	return bar
 
 func _next_tip(bar: Control) -> void:
@@ -356,6 +357,22 @@ func _post(who: String, text: String, w: float) -> Control:
 	b.add_child(_label(who, 13, Color("#7fb2ff"), HORIZONTAL_ALIGNMENT_LEFT))
 	var l := _label(text, 15, PAPER, HORIZONTAL_ALIGNMENT_LEFT); l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; l.custom_minimum_size.x = w; b.add_child(l); return b
 
+## The switch wheel: everyone along the bottom, the lit one is who you get on letting go. [name, in the gang, jobs to go]
+var _wheel: Control
+func hero_wheel(rows: Array, lit: String, pad_on: bool) -> void:
+	if _wheel: _wheel.queue_free(); _wheel = null
+	if rows.is_empty(): return
+	var v := VBoxContainer.new(); add_child(v); _wheel = v; v.add_theme_constant_override("separation", 10)
+	v.set_anchors_preset(Control.PRESET_CENTER_BOTTOM); v.grow_horizontal = Control.GROW_DIRECTION_BOTH; v.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	v.offset_bottom = -140.0
+	var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 12); h.alignment = BoxContainer.ALIGNMENT_CENTER; v.add_child(h)
+	for r in rows:
+		var p := PanelContainer.new(); var on: bool = r[0] == lit
+		p.add_theme_stylebox_override("panel", _box(Color("#ffd23f") if on else Color(ASPHALT, 0.92), CURB, 16)); p.custom_minimum_size = Vector2(150, 64); h.add_child(p)
+		var shown: String = "Dad" if r[0] == "Brian" else r[0]
+		p.add_child(_label(shown if r[1] else "%s\n%d more job%s" % [shown, r[2], "" if r[2] == 1 else "s"], 24 if on else 18, ASPHALT if on else Color(PAPER, 1.0 if r[1] else 0.45)))
+	v.add_child(_label("Let go to switch   ·   " + (main.pad.names("{A} for the next one") if pad_on else "A or D for the next one"), 15, PAPER))
+
 func say(text: String) -> void:
 	if "--nohud" in OS.get_cmdline_user_args(): return  # trailer footage: no radio or pickup toasts
 	toast.text = text; toast.modulate.a = 1
@@ -378,7 +395,7 @@ func _loading_card() -> Control:
 	var s := _size(); var root := Control.new(); root.set_anchors_preset(Control.PRESET_FULL_RECT); root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var k := _k(); var h := 64.0; root.add_child(_picture(Rect2(Vector2.ZERO, s), 0, 0.0))
 	root.add_child(_shade(Rect2(0, s.y * 0.45, s.x, s.y * 0.55), Vector2(0, 1), Vector2(0, 0)))
-	var size := int(minf(92.0 * k, s.x * 0.16)); var mark := _wordmark(size, HORIZONTAL_ALIGNMENT_LEFT); mark.position = Vector2(28.0 * k, s.y - h * k - size * 2.35); mark.size = Vector2(s.x * 0.6, size * 2.1); root.add_child(mark)
+	var size := int(minf(92.0 * k, s.x * 0.16)); var mark := _wordmark(size, HORIZONTAL_ALIGNMENT_LEFT, JAY); mark.position = Vector2(28.0 * k, s.y - h * k - size * 2.35); mark.size = Vector2(s.x * 0.6, size * 2.1); root.add_child(mark)
 	var bar := _tip_bar(h, true); root.add_child(bar); root.set_meta("bar", bar)
 	return root
 
@@ -386,6 +403,17 @@ func _loading_card() -> Control:
 
 func loading() -> void:
 	mode = "loading"; _blank().add_child(_loading_card())
+
+## The studio's card, to Scold's brand kit (the scold repo): Night behind the logo made for dark, "presents" in Crest,
+## in Lamp. The logo is used as drawn, with its clear space.
+func _scold_card(s: Vector2) -> ColorRect:
+	var card := ColorRect.new(); card.name = "Scold"; card.color = Color("#0B1533"); card.set_anchors_preset(Control.PRESET_FULL_RECT)
+	var w := minf(s.x * 0.5, 640.0 * _k()); var logo := TextureRect.new(); logo.texture = load("res://assets/scold/logo-on-dark.png")
+	logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	logo.size = Vector2(w, w * 1024.0 / 2850.0); logo.position = Vector2((s.x - w) / 2.0, s.y / 2.0 - logo.size.y * 0.75); card.add_child(logo)
+	var word := _label("presents", int(w * 0.085), Color("#FFCA30"), HORIZONTAL_ALIGNMENT_CENTER, load("res://assets/scold/Crest-Heavy.ttf"))
+	word.position = Vector2(0, logo.position.y + logo.size.y + w * 0.05); word.size = Vector2(s.x, w * 0.12); card.add_child(word)
+	return card
 
 ## About nine seconds, any key skips. The loading card finishes, the four of them get a shot and a name each, the getaway,
 ## then the real city from the air and the wordmark.
@@ -397,12 +425,11 @@ func intro() -> void:
 		if ART[i].name == "": continue
 		p.add_child(_shade(Rect2(0, s.y * 0.5, s.x, s.y * 0.5), Vector2(0, 1), Vector2(0, 0), 0.85))
 		var v := VBoxContainer.new(); v.position = Vector2(56.0 * k, s.y - 230.0 * k); v.size = Vector2(s.x - 112.0 * k, 190.0 * k); v.add_theme_constant_override("separation", -int(8 * k)); p.add_child(v)
-		v.add_child(_big(ART[i].name, int(minf(132.0 * k, s.x * 0.2)), RED if i == 1 else INK, HORIZONTAL_ALIGNMENT_LEFT)); v.add_child(_label(ART[i].line, int(24 * k), PAPER, HORIZONTAL_ALIGNMENT_LEFT))
-	var black := ColorRect.new(); black.color = RED; black.set_anchors_preset(Control.PRESET_FULL_RECT); black.modulate.a = 0; root.add_child(black)
-	var pres := _big("SCOLD PRESENTS", int(minf(110.0 * k, s.x * 0.1)), INK); pres.set_anchors_preset(Control.PRESET_FULL_RECT); pres.vertical_alignment = VERTICAL_ALIGNMENT_CENTER; black.add_child(pres)
-	var place := _tag("VANCOUVER, BRITISH COLUMBIA", int(28 * k)); place.position = Vector2(48 * k, s.y - 100 * k); place.modulate.a = 0; root.add_child(place)
+		v.add_child(_big(ART[i].name, int(minf(132.0 * k, s.x * 0.2)), JAY if i == 1 else INK, HORIZONTAL_ALIGNMENT_LEFT)); v.add_child(_label(ART[i].line, int(24 * k), PAPER, HORIZONTAL_ALIGNMENT_LEFT))
+	var black := _scold_card(s); black.modulate.a = 0; root.add_child(black)
+	var place := _tag("VANCOUVER, BRITISH COLUMBIA", int(28 * k), JAY); place.position = Vector2(48 * k, s.y - 100 * k); place.modulate.a = 0; root.add_child(place)
 	var scrim := ColorRect.new(); scrim.color = Color(0, 0, 0, .48); scrim.set_anchors_preset(Control.PRESET_FULL_RECT); scrim.modulate.a = 0; root.add_child(scrim)
-	var mark := _wordmark(int(minf(150.0 * k, s.x * 0.17))); var cc := CenterContainer.new(); cc.set_anchors_preset(Control.PRESET_FULL_RECT); cc.add_child(mark); cc.modulate.a = 0
+	var mark := _wordmark(int(minf(150.0 * k, s.x * 0.17)), HORIZONTAL_ALIGNMENT_CENTER, JAY); var cc := CenterContainer.new(); cc.set_anchors_preset(Control.PRESET_FULL_RECT); cc.add_child(mark); cc.modulate.a = 0
 	cc.pivot_offset = s / 2; root.add_child(cc)
 	var card := _loading_card(); root.add_child(card)
 	var bar: Control = card.get_meta("bar"); var fill: ColorRect = bar.get_meta("fill")
@@ -532,13 +559,13 @@ func credits(back: Callable) -> void:
 	var bc := CenterContainer.new(); var b := _button("Back", back); bc.add_child(b); v.add_child(bc); b.grab_focus.call_deferred()
 
 const SETTINGS_TABS := ["GRAPHICS", "CONTROLS", "SOUND", "GAME", "SAVES"]
-const KEY_ROWS := [["Move", "W A S D"], ["Sprint", "Shift"], ["Aim", "Q or right-click"], ["Shoot", "Click or F"], ["Guns", "1 to 6, X"], ["Car", "E"], ["Radio", ", and ."], ["Switch hero", "Tab"], ["Look back", "C"], ["Pause", "Esc"], ["Map", "M"], ["Map: move", "Drag or arrows"], ["Map: zoom", "Scroll, pinch, + and -"], ["Map: waypoint", "Click"]]
+const KEY_ROWS := [["Move", "W A S D"], ["Sprint", "Shift"], ["Aim", "Q or right-click"], ["Shoot", "Click or F"], ["Guns", "1 to 6, X"], ["Car", "E"], ["Auto drive", "G, with a waypoint set"], ["Phone", "P"], ["Punch, dodge", "V, B"], ["Radio", ", and ."], ["Switch hero", "Hold Tab"], ["Look back", "C"], ["Pause", "Esc"], ["Map", "M"], ["Map: move", "Drag or arrows"], ["Map: zoom", "Scroll, pinch, + and -"], ["Map: waypoint", "Click"]]
 const TOUCH_ROWS := [["Walk", "Left stick"], ["Look", "Drag on the right"], ["Shoot", "FIRE"], ["Aim", "AIM"], ["Jump", "JUMP"], ["Sprint", "Hold RUN"], ["Car", "CAR"], ["Switch hero", "SWAP"], ["Pause", "II"], ["Map", "MAP, then CLOSE"], ["Map: move", "Drag"], ["Map: waypoint", "Tap"]]  # phones and tablets: the touch.gd buttons
 ## The CONTROLS page lists the bindings the player actually has: touch buttons on a touch device, keys otherwise.
 func controls_rows() -> Array:
 	if main.pad and main.pad.on: return PAD_ROWS.map(func(r): return [r[0], main.pad.names(r[1])])
 	return TOUCH_ROWS if main.touch != null else KEY_ROWS
-const PAD_ROWS := [["Move, steer", "Left stick"], ["Sprint, boost", "L3"], ["Look", "Right stick"], ["Look behind", "Hold R3"], ["Aim, brake", "{LT}"], ["Shoot, gas", "{RT}"], ["Shoot from a car", "{RB}"], ["Next gun", "{LB}"], ["Punch", "{X}"], ["Jump, handbrake", "{A}"], ["Car, doors", "{Y}"], ["Reload", "{B}"], ["Switch hero", "Hold D-pad right, {A}"], ["Radio", "D-pad left"], ["Map", "{View}"], ["Pause", "{Menu}"]]
+const PAD_ROWS := [["Move, steer", "Left stick"], ["Sprint, boost", "L3"], ["Look", "Right stick"], ["Look behind", "Hold R3"], ["Aim, brake", "{LT}"], ["Shoot, gas", "{RT}"], ["Shoot from a car", "{RB}"], ["Next gun", "{LB}"], ["Punch", "{X}"], ["Jump, handbrake", "{A}"], ["Car, doors", "{Y}"], ["Reload", "{B}"], ["Switch hero", "Hold D-pad right"], ["Radio", "D-pad left"], ["Map", "{View}"], ["Pause", "{Menu}"]]
 ## Up and down walk the settings one at a time: the grid's two columns sent a D-pad all over the place.
 func _chain() -> void:
 	if not is_instance_valid(settings_grid): return

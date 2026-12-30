@@ -38,7 +38,7 @@ def joshua(src, dst):
     warm = body & ~keep & (out[..., 0] > 40) & (out[..., 0] > 1.15 * out[..., 2]) & (out[..., 1] < .93 * out[..., 0])
     out[warm] = np.median(out[body & ~keep & ~warm & (out.max(-1) < 70)], axis=0)
     dark = body & ~keep & (out.max(-1) < 70); out[dark] = out[dark] * 1.15 + 9   # charcoal, so the arms read against the body
-    untie(j, views); put(views, img, out); save(dst, j, views); print('patches repainted', int(warm.sum()))
+    untie(j, views); put(views, img, out); wardrobe(j, views, img, out, body & ~keep); save(dst, j, views); print('patches repainted', int(warm.sum()))
 
 def joints(j, views):
     """Joint names and where each sits in the bind pose, in the mesh's own space."""
@@ -134,6 +134,28 @@ def cloth(j, views, shape):
         for t in read(j, views, prim['indices']).reshape(-1, 3):
             (dk if skin[t].any() else db).polygon([tuple(uv[i]) for i in t], fill=255, outline=255)
     return np.asarray(body.filter(ImageFilter.MaxFilter(3))) > 0, np.asarray(keep) > 0
+
+def wardrobe(j, views, img, a, mask):
+    """The clothes get their own picture with no skin or hair anywhere in it. One shared patchwork leaked both onto the
+    black at every seam once it shrank with distance, whatever was painted at the edges."""
+    ok = mask & (a.max(-1) < 95) & (a[..., 0] < 1.2 * a[..., 2] + 6); level, w = a * ok[..., None], ok.astype(float); pyramid = [(level, w)]
+    while level.shape[0] > 1:   # fill every hole from the nearest cloth: average down, then back up
+        h = level.shape[0] // 2; level = level.reshape(h, 2, h, 2, 3).sum((1, 3)); w = w.reshape(h, 2, h, 2).sum((1, 3)); pyramid.append((level, w))
+    fill = pyramid[-1][0] / np.maximum(pyramid[-1][1], 1)[..., None]
+    for level, w in pyramid[-2::-1]:
+        fill = fill.repeat(2, 0).repeat(2, 1); fill = np.where(w[..., None] > 0, level / np.maximum(w, 1)[..., None], fill)
+    f = io.BytesIO(); Image.fromarray(np.clip(fill, 0, 255).astype('u1')).save(f, 'WEBP', quality=92); views.append(f.getvalue())
+    j['bufferViews'].append({'buffer': 0}); j['images'].append({'name': 'clothes', 'mimeType': 'image/webp', 'bufferView': len(views) - 1})
+    m = json.loads(json.dumps(j['materials'][0])); m['name'] = 'clothes'; t = json.loads(json.dumps(j['textures'][m['pbrMetallicRoughness']['baseColorTexture']['index']]))
+    t['extensions'] = {'EXT_texture_webp': {'source': len(j['images']) - 1}}; t.pop('source', None); j['textures'].append(t); m['pbrMetallicRoughness']['baseColorTexture']['index'] = len(j['textures']) - 1; j['materials'].append(m)
+    prim = j['meshes'][0]['primitives'][0]; tri = read(j, views, prim['indices']).reshape(-1, 3).astype('u4'); uv = read(j, views, prim['attributes']['TEXCOORD_0']); n = a.shape[0]
+    # a triangle is cloth when most of it lies on cloth: the middle, and points halfway to each corner
+    c = uv[tri]; mid = c.mean(1, keepdims=True); pts = np.concatenate([mid, (c + mid) / 2], 1); q = np.clip((pts % 1 * n).astype(int), 0, n - 1); worn = mask[q[..., 1], q[..., 0]].sum(1) >= 2
+    pale = np.sort(a[q[..., 1], q[..., 0]].min(-1), 1)[:, 1] > 120; worn &= ~pale   # the white collar and shoes stay white
+    for part, mat in ((tri[~worn], prim['material']), (tri[worn], len(j['materials']) - 1)):
+        views.append(part.tobytes()); j['bufferViews'].append({'buffer': 0, 'target': 34963}); j['accessors'].append({'bufferView': len(views) - 1, 'componentType': 5125, 'count': part.size, 'type': 'SCALAR'})
+        new = dict(prim, indices=len(j['accessors']) - 1, material=mat); j['meshes'][0]['primitives'].append(new)
+    j['meshes'][0]['primitives'].pop(0); print('clothes', int(worn.sum()), 'of', len(tri), 'triangles')
 
 def sarah(src, dst):
     j, views = load(src)

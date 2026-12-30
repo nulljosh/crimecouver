@@ -4,6 +4,7 @@ shader_type spatial;
 // Works in the mesh's own space (not UVs): angle round the ring picks a column, height in metres drives the fall.
 render_mode unshaded, cull_disabled, depth_draw_never, blend_mix, shadows_disabled;
 uniform float amount = 0.0;
+uniform float flake = 0.0;      // 1: snow, slow round flakes in place of streaks
 uniform float speed = 9.0;        // metres per second
 uniform float cols = 220.0;       // columns round the ring
 uniform float height = 22.0;      // the mesh's height, for the fade at its ends
@@ -22,4 +23,12 @@ void fragment() {
 	float ends = smoothstep(0.0, 0.15, lp.y / height + 0.5) * smoothstep(1.0, 0.85, lp.y / height + 0.5);
 	ALBEDO = vec3(0.78, 0.82, 0.88);
 	ALPHA = streak * thin * on * 0.24 * ends;
+	if (flake > 0.5) {
+		float fall = mix(0.9, 1.7, r);
+		float fy = fract((lp.y + TIME * (0.8 + r * 0.7)) / fall + r * 7.0);
+		float sway = sin(TIME * 1.3 + r * 40.0 + lp.y * 1.7) * 0.25;
+		vec2 d = vec2((fract(a * cols) - 0.5 - sway) * 6.2831853 * length(lp.xz) / cols, (fy - 0.5) * fall);
+		ALBEDO = vec3(0.95, 0.96, 1.0);
+		ALPHA = (1.0 - smoothstep(0.012, 0.028, length(d))) * on * ends * 0.85;
+	}
 }

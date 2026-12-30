@@ -30,6 +30,7 @@ var base_fov := 70.0
 var arm_len := ARM          # camera distance on foot (settings, mouse wheel)
 var look_t := 99.0          # seconds since the mouse last moved the camera
 var punch_t := 0.0
+var jumped := false
 var aiming := false         # right mouse, Q, or any shot: over the shoulder, tighter view, he faces where you look
 var pad_aim := false        # a controller's left trigger is down (pad.gd)
 var aim_lock := false       # Q toggles aiming (a Magic Mouse can't hold right and click left at once)
@@ -62,6 +63,8 @@ var _hip := -1
 var _hands: Array[int] = []
 
 ## Lowers arms that a clip leaves in an A/T-pose and swings them against the legs, after the animation runs.
+var demo_aim := false   # the scripted runs raise the gun with this: they hold no mouse
+
 class ArmFix extends SkeletonModifier3D:
 	var arms := []   # [upper arm, forearm, thigh, calf] bone indices per side
 	var wide := 0.2  # how far they hang from the body: more for puffy sleeves
@@ -128,7 +131,7 @@ func wear(scene: PackedScene, anims: Dictionary) -> void:
 						for kk in a.track_get_key_count(ti):
 							var v: Vector3 = a.track_get_key_value(ti, kk); a.track_set_key_value(ti, kk, Vector3(y0.x, v.y, y0.z))
 		anim.speed_scale = 1.0
-		if skel: _stand()
+		if skel: _stand(); _hop()
 		_play("idle")
 		anim.advance(0.0)
 	if map.has("hat"): _hat(Color(map.hat))
@@ -340,7 +343,11 @@ func _ground_feet(k: float) -> void:
 
 var arm_fix: SkeletonModifier3D
 func _arm_fix() -> void:
-	var fix := ArmFix.new(); fix.wide = map.get("arms_wide", 0.2); skel.add_child(fix); arm_fix = fix
+	arm_fix = arm_fix_for(skel, map.get("arms_wide", 0.2))
+
+## The same fix for any rig: house.gd puts it on your sister when she's standing at home.
+static func arm_fix_for(skel: Skeleton3D, wide: float) -> ArmFix:
+	var fix := ArmFix.new(); fix.wide = wide; skel.add_child(fix)
 	var B := func(names: Array) -> int:
 		for n in names:
 			var i := skel.find_bone(n)
@@ -353,6 +360,7 @@ func _arm_fix() -> void:
 		var th: int = B.call(["Bip01 %s Thigh" % o, ("Right" if s[1] == "Left" else "Left") + "UpLeg"])
 		var ca: int = B.call(["Bip01 %s Calf" % o, ("Right" if s[1] == "Left" else "Left") + "Leg"])
 		if up >= 0 and fore >= 0 and th >= 0 and ca >= 0: fix.arms.append([up, fore, th, ca])
+	return fix
 
 ## The rig's "Idle" is a boxer's guard, one foot half a metre ahead: it read as walking on the spot. Standing is the
 ## walk clip's arms and back held still over the bind pose's legs, with a slow breath.
@@ -374,6 +382,19 @@ func _stand() -> void:
 		if n.begins_with("Spine") and not n.ends_with("0"): a.rotation_track_insert_key(t, 2.0, q * Quaternion(Vector3.RIGHT, 0.012))
 	anim.get_animation_library("").add_animation("Stand", a)
 	map = map.duplicate(); map.idle = "Stand"
+
+## The jump clip lifts the hips itself, on top of the physics jump, and started from its crouch once you were already
+## in the air. Same clip with the rise flattened, entered at the push off.
+func _hop() -> void:
+	if not anim.has_animation(map.get("jump", "")): return
+	var a: Animation = anim.get_animation(map.jump).duplicate(); a.loop_mode = Animation.LOOP_NONE
+	for ti in a.get_track_count():
+		if a.track_get_type(ti) != Animation.TYPE_POSITION_3D or not String(a.track_get_path(ti)).ends_with("Hips"): continue
+		var top: float = (a.track_get_key_value(ti, 0) as Vector3).y
+		for k in a.track_get_key_count(ti):
+			var v: Vector3 = a.track_get_key_value(ti, k); a.track_set_key_value(ti, k, Vector3(v.x, minf(v.y, top), v.z))
+	anim.get_animation_library("").add_animation("Hop", a)
+	map = map.duplicate(); map.jump = "Hop"
 
 func _play(k: String, speed := 1.0) -> void:
 	if not anim: return
@@ -425,7 +446,9 @@ func _physics_process(dt: float) -> void:
 	velocity.x = flat.x; velocity.z = flat.y
 	if is_on_floor():
 		air_t = 0.0
-		if Input.is_action_just_pressed("jump") or qa_jump: velocity.y = JUMP; qa_jump = false; floor_snap_length = 0.0
+		if Input.is_action_just_pressed("jump") or qa_jump:
+			velocity.y = JUMP; qa_jump = false; floor_snap_length = 0.0; jumped = true
+			if anim and anim.has_animation("Hop"): anim.play("Hop", 0.08); anim.seek(0.5, true); anim.speed_scale = 1.15  # from the push off, landing as he does
 	else:
 		air_t += dt; velocity.y -= GRAV * dt
 		if velocity.y < 0.0: floor_snap_length = 0.3
@@ -436,6 +459,7 @@ func _physics_process(dt: float) -> void:
 	elif model and aiming: model.rotation.y = lerp_angle(model.rotation.y, yaw + PI + turn, 15.0 * dt)  # strafe facing the crosshair
 	elif model and dir.length() > 0.1: model.rotation.y = lerp_angle(model.rotation.y, atan2(dir.x, dir.z) + turn, 10.0 * dt)
 	if punch_t > 0.0: punch_t -= dt  # the jab plays out
+	elif jumped and not is_on_floor() and map.get("jump", "") == "Hop": pass  # the hop plays out
 	elif air_t > 0.2 and map.has("jump"): _play("jump")
 	elif moving:
 		var fast := flat.length() > WALK + 0.5
@@ -458,7 +482,7 @@ func _process(dt: float) -> void:
 	aim_t = maxf(0.0, aim_t - dt)
 	if Input.is_action_pressed("shoot") and (Input.mouse_mode == Input.MOUSE_MODE_CAPTURED or (Engine.get_meta("touch", false) or Engine.get_meta("pad", false))): aim_t = 2.0  # shooting raises the gun on its own
 	if driving: aim_lock = false
-	var gun_up: bool = (Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) or aim_lock or pad_aim or aim_t > 0.0) and (Input.mouse_mode == Input.MOUSE_MODE_CAPTURED or (Engine.get_meta("touch", false) or Engine.get_meta("pad", false)))
+	var gun_up: bool = demo_aim or (Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) or aim_lock or pad_aim or aim_t > 0.0) and (Input.mouse_mode == Input.MOUSE_MODE_CAPTURED or (Engine.get_meta("touch", false) or Engine.get_meta("pad", false)))
 	aiming = gun_up and not driving; driveby = gun_up and driving
 	var back := PI if Input.is_action_pressed("look_back") else 0.0
 	var want_len := 1.9 if aiming else (6.6 + speed_kick * 0.14 if driving else arm_len)  # pulls back as the car speeds up

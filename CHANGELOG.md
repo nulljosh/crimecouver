@@ -3,6 +3,17 @@
 All the releases, newest first. Every version is tagged on GitHub with builds attached.
 
 ## Unreleased
+New: the weather outside is the weather in the game, town by town: rain, snow, fog and cloud.
+New: stick-ups. Pull your gun, press Square (or V) to make the clerk put their hands up, or shoot them, then walk behind the counter and take the till a handful at a time.
+Better: people crumple where they are hit instead of all falling the same way, and stay down longer.
+Fixed: flat slabs flew off cars when you shot them.
+Better: speech over heads is small and quiet, the big signs inside shops are gone, and job lines stay on the map instead of across the screen.
+Fixed: black car windows, and the opening's "presents" card is blue.
+Better: no more "911" banner over a witness.
+Fixed: licence numbers sit on each car's own plate, not below it.
+New: the opening starts with the Scold card.
+Fixed: the walk through real Vancouver on the web sent everyone back to the game after 20 seconds, saying Google's scan was used up.
+Fixed: a few more real shop names downtown got joke names.
 New: Dad drives a grey pickup with a green canopy and a garage door monster on the side.
 New: trees with real leaves and bark. Trees, lamps and poles stop a car now.
 New: Brookswood looks like Brookswood. Houses have siding, garage doors and driveways, 82 real shops have signs on the right walls, hedges and shrubs grow out front, and tall firs stand over the yards.
@@ -12,6 +23,26 @@ Fixed: trees grew out of the bridges.
 New: the app icon.
 Better: every gun has its own sound, with the street throwing it back, plus reload, punch, car door and bullet hits.
 Better: the controller follows the GTA VI layout, and a stick that drifts no longer walks the hero on its own.
+New: a new game starts with Joshua at home in Brookswood, with three jobs there before town.
+New: heroes join as you play (Ben after three jobs, Dad after six, Sarah after nine), picked from a wheel.
+New: jobs start by talking to someone, and the big yellow beam is gone (the map still shows where to go).
+Better: no more mission text across the screen; the map (M) lists what to do.
+New: Joshua drives a black hatchback wagon, Ben a red electric pickup, and every car has plates.
+New: people dive out of the way of your car, stay on the sidewalk more, and the suburbs are quieter.
+New: see-through windows on the cars, with seats, a dash and a wheel behind them.
+New: at two stars officers get out, run you down, drag you from a parked car and book you. At three they shoot.
+New: you can walk into corner stores and gas kiosks, and hold them up from inside.
+New: a home of your own. Build the floor plan in Homeqi and walk through it on that computer. It is never part of the download.
+Better: auto drive goes round a parked car in the way instead of sitting behind it, and says so if it is truly stuck.
+New: auto drive follows your waypoint (G, or D-pad up).
+New: a phone (P). Text Ben and he brings your car round.
+New: real fist fights. Punches land, people stagger, some hit back, and you can dodge (V and B, or Square and Circle).
+New: the controller lets you feel the road, brakes, punches, landings and your heartbeat.
+New: hold-ups happen inside the store. And Ed's in Brookswood is open.
+New: police get out of their cars. They pull you out of yours, or shoot.
+New: wheels turn.
+Better: the jump.
+Fixed: no more gas station in the McDonald's parking lot.
 New: two jobs. Ben holds up a liquor store on Howe, and Joshua lifts a developer's phone at a club on Granville.
 Better: Joshua's body keeps its shape when he aims, and the big banner lettering and floating shop names are gone.
 New: the sun flares in the lens when you look toward it, and a low sun hangs in the air.

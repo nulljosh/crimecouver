@@ -5,11 +5,12 @@ extends RefCounted
 
 ## Chains: the name alone, or with more after it ("Starbucks Reserve", "TD Canada Trust").
 const CHAINS := {
+	"steve madden": "Steve Saddened", "swatch": "Swiped", "mountain warehouse": "Molehill Warehouse", "ladurée": "La Durr", "oomomo": "Uhohmo", "bailey nelson": "Daily Nelson",
 	"starbucks": "Fourbucks", "tim hortons": "Tim Shortons", "blenz coffee": "Blandz Coffee", "waves coffee": "Ripples Coffee", "jj bean": "JJ Been",
 	"mcdonald's": "McDoogal's", "a&w": "B&W Burgers", "burger king": "Burger Regent", "kfc": "Lucky Clucky", "popeyes": "Bluto's Chicken",
 	"subway": "Underpass Subs", "quiznos": "Quizknows", "pizza hut": "Pizza Shed", "domino's": "Checkers Pizza", "papa john's": "Uncle Jim's Pizza", "pizza pizza": "Pizza Again",
 	"freshslice": "Staleslice", "panago": "Panagone", "boston pizza": "Moncton Pizza", "dairy queen": "Dairy Duchess", "taco bell": "Taco Gong", "chipotle": "Chipolte", "quesada": "Que Sadder",
-	"white spot": "Beige Spot", "denny's": "Lenny's", "earls": "Dukes", "cactus club": "Fern Club", "the keg": "The Barrel", "browns socialhouse": "Beiges Antisocialhouse",
+	"white spot": "Beige Spot", "denny's": "Lenny's", "earls": "Dukes", "ed's in brookswood": "Ned's In Brookswood", "ed's market": "Ned's Market", "cactus club": "Fern Club", "the keg": "The Barrel", "browns socialhouse": "Beiges Antisocialhouse",
 	"fatburger": "Phatburger", "booster juice": "Blender Debt", "jugo juice": "Juice Juice", "orange julius": "Orange Brutus", "freshii": "Leafii", "nando's": "Fernando's", "jollibee": "Merriwasp",
 	"7-eleven": "6-Twelve", "circle k": "Square J", "on the run": "On the Lam",
 	"save-on-foods": "Spend-On-Foods", "safeway": "Riskway", "whole foods": "Whole Paycheque", "no frills": "Some Frills", "loblaws": "Robblaws", "iga": "AGI", "urban fare": "Urban Unfair",

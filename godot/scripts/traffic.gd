@@ -67,7 +67,7 @@ func spawn(at_id: int) -> Dictionary:
 	for mi in (m.find_children("*", "MeshInstance3D", true, false) if kind == "sedan" else []):
 		for i in mi.mesh.get_surface_count():
 			var bm = mi.mesh.surface_get_material(i)
-			if bm is StandardMaterial3D: bm = bm.duplicate(); bm.albedo_color = tint; mi.set_surface_override_material(i, bm)
+			if bm is StandardMaterial3D and not bm.resource_name in ["glass", "glass_clear", "cabin", "seat"]: bm = bm.duplicate(); bm.albedo_color = tint; mi.set_surface_override_material(i, bm)
 	var c := {"node": n, "a": at_id, "b": b, "c": -1, "t": 0.0, "v": 0.0, "cruise": randf_range(9.0, 13.0), "h": 0.0, "wait": -9.0, "blocked_t": 0.0, "honk_t": 0.0, "moved": 0.0}
 	c.c = _next(c.a, c.b)
 	var p := rail(c); var d := _dir(c)

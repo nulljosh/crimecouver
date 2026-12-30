@@ -36,6 +36,7 @@ var _blocks := {}                   # Vector2i -> Array[PackedVector2Array]
 var _streets := {}                  # Vector2i -> Array[[Vector2, Vector2, String]]
 var _forest := {}                   # Vector2i (WET_GRID cell) -> forest polygons, for in_woods()
 var _wet := {}                      # Vector2i (GRID cell) -> water polygons touching it, for open_land()
+var _lot_grid := {}                 # Vector2i (WET_GRID cell) -> mapped parking lots, for on_lot()
 var _drive := {}                    # Vector2i -> Array[[Vector2, Vector2, float]], drivable centrelines and half width, sidewalk included
 var fwy_lights := []  # [spot, dir] every 80 m on a motorway's right shoulder, for props.highway()
 var fwy_signs := []   # [spot, dir] every 1.4 km of motorway, on the right shoulder: green signs to the next town
@@ -53,14 +54,15 @@ var stats := {}
 func clear() -> void:
 	for c in get_children(): c.queue_free()
 	_blds.clear(); _live.clear(); _feet.clear(); _todo.clear(); _at = Vector2i.MAX
-	_blocks.clear(); _wet.clear(); _forest.clear(); _streets.clear(); _road_pts.clear(); _open_grid.clear(); named.clear(); kerb_pts = PackedVector2Array(); _drive.clear(); stats.clear()
+	_blocks.clear(); _wet.clear(); _lot_grid.clear(); _forest.clear(); _streets.clear(); _road_pts.clear(); _open_grid.clear(); named.clear(); kerb_pts = PackedVector2Array(); _drive.clear(); stats.clear()
 
 func build(d: Dictionary) -> void:
 	clear()
 	if d.has("origin"): origin = Vector2(d.origin[0], d.origin[1])
 	suburb = origin.y > -122.95 and not d.has("scale")
-	_stores.clear()
+	_stores.clear(); store_names.clear()
 	for p in d.get("pois", []):
+		if p.size() > 5: store_names.append([Vector2(p[0] - p[4] * 0.6, p[1] - p[5] * 0.6), String(p[3]).get_slice(" ", 0).to_lower()])
 		if p.size() > 5: var sk := _key(p[0], p[1], GRID); _stores[sk] = _stores.get(sk, []) + [Vector2(p[0] - p[4] * 0.6, p[1] - p[5] * 0.6)]
 	brookswood = origin.is_equal_approx(Vector2(49.0757, -122.6688)) and not d.has("scale")  # the half-scale corridor shares this origin
 	span = 10000.0
@@ -84,6 +86,7 @@ func build(d: Dictionary) -> void:
 		if Slice.due(): await Slice.rest()
 	await _flats(d.get("parks", []), Color("#55804a"), Y_PARK, _lawn)
 	_street_mat = scanned("res://scripts/street.gdshader")
+	for src in d.get("lots", []): _index(_poly(src), _lot_grid)
 	await _flats(d.get("lots", []), Color("#4b5056"), Y_LOT, _street_mat)   # no UVs: street.gdshader's bare asphalt
 	var t0 := Time.get_ticks_msec(); await _roads(d.get("roads", [])); stats.roads_ms = Time.get_ticks_msec() - t0
 	_port_mann(d.get("roads", []))
@@ -834,7 +837,7 @@ func _buildings(list: Array) -> void:
 	for b in list:
 		if Slice.due(): await Slice.rest()
 		var poly := _poly(b.p)
-		if poly.size() < 3: continue
+		if poly.size() < 3 or (home_lot != Vector2.INF and Geometry2D.is_point_in_polygon(home_lot, poly)): continue
 		var h: float = max(float(b.get("h", 9.0)), 3.0)
 		var seed: float = b.rs if b.has("rs") else rng.randf()  # (a browser builds the streets round you first: tools/web_maps.gd writes down each building's draw, so it looks the same in both)
 		if suburb and h == 9.0 and not b.has("k"): h = 5.0 if brookswood or seed < 0.55 else 6.4  # nobody measured it, and out here that means one or two storeys
@@ -870,7 +873,7 @@ func _buildings(list: Array) -> void:
 			var ea := poly[bi]; var ec := poly[(bi + 1) % poly.size()]; var ee := ec - ea
 			var o2 := Vector2(ee.y, -ee.x).normalized() * (-1.0 if area > 0.0 else 1.0)
 			named.append([nm, (ea + ec) * 0.5 + o2 * 0.3, o2, h, bl])
-		elif nm != "" and brookswood and b.get("k", "") != "house": named.append(_street_sign(nm, poly, area, cx, h))
+		elif nm != "" and brookswood and b.get("k", "") != "house" and not _signed(nm, poly): named.append(_street_sign(nm, poly, area, cx, h))
 		for i in poly.size():
 			var a := poly[i]; var c := poly[(i + 1) % poly.size()]
 			var e := (c - a)
@@ -898,6 +901,13 @@ func _buildings(list: Array) -> void:
 				if not _blocks.has(g): _blocks[g] = []
 				_blocks[g].append(poly)
 	await _dressing(fronts)
+
+## True when a shop in this building already wears the same name ("Ed's In Brookswood" in "Ed's Market"): one sign is enough.
+func _signed(nm: String, poly: PackedVector2Array) -> bool:
+	for p in store_names: if p[1] == nm.get_slice(" ", 0).to_lower() and Geometry2D.is_point_in_polygon(p[0], poly): return true
+	return false
+var store_names := []
+var home_lot := Vector2.INF   # the building on this spot is left out: house.gd stands there
 
 ## Streaming: building meshes and their collision exist only within the view distance, so a bigger city costs no more to
 ## draw or to collide with. The look-ups above always cover the whole map.
@@ -1210,6 +1220,12 @@ func _index(poly: PackedVector2Array, grid: Dictionary, cell := WET_GRID) -> voi
 
 func in_woods(p: Vector2) -> bool:
 	for poly in _forest.get(_key(p.x, p.y, WET_GRID), []):
+		if Geometry2D.is_point_in_polygon(p, poly): return true
+	return false
+
+## Somebody's parking lot (nothing of ours gets built in the middle of one).
+func on_lot(p: Vector2) -> bool:
+	for poly in _lot_grid.get(_key(p.x, p.y, WET_GRID), []):
 		if Geometry2D.is_point_in_polygon(p, poly): return true
 	return false
 

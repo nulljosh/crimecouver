@@ -2,6 +2,22 @@
 
 The goal: ten minutes in downtown Vancouver stand up next to ten minutes in GTA VI. The game is Godot 4.8 and ships from one branch to every screen. The three.js browser game is a side track. So is Unreal, which gets a fresh side-by-side test after the night of 2026-12-30.
 
+## Playtest notes, 2026-12-30 (do these, then refilm)
+- [ ] Black 2015 VW Golf wagon for Joshua, red 2023 Ford Lightning for Ben (lookalikes, no badges)
+- [ ] Start a mission by talking to someone (name over their head), no beam in the world
+- [ ] Cars: exhaust vapour, licence plates, see-through windows with a driver inside
+- [ ] More pedestrian models; fewer of them in the suburbs and off the road
+- [ ] People jump out of the way of cars, alone or in a crowd; better hit physics (Jolt)
+- [ ] Hold-ups happen inside the store (walk in, point the gun at the clerk), not by standing in the doorway
+- [ ] Clothing stores: buy and swap tops, pants and hats (THREADS sells only snapbacks today); a 604 hat
+- [x] No red blood splash on the hero
+- [ ] Auto drive to the waypoint (G or D-pad up) and the remote control, `tools/game_mcp.py`: written, untested
+- [ ] Waypoints anywhere in the Lower Mainland from one map, not one town at a time
+- [ ] About 60 guns, made-up names, from eight families (pistols, SMGs, shotguns, rifles, marksman, heavy, thrown, melee), and a weapon wheel
+- [ ] Next gaps: crouch and cover, a phone, more interiors, swimming, bikes, crowd routines, voices
+- [ ] Ben can sleep in the back of his truck: saves the game and passes the night
+- [ ] Video: no dead time stuck in the Brookswood lot, bigger HUD text, better storefronts and parked cars
+
 ## Where we are (2026-12-30)
 Honest grade: GTA 3 A-, Vice City B, GTA IV C, GTA V D+, GTA VI F, close to a D in how the streets look and how people react.
 

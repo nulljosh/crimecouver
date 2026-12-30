@@ -49,14 +49,12 @@ func _dial(p: Dictionary, level: int) -> void:
 	p.speed = 0.0; p.react_t = CALL + 1.0; p.calling = true
 	action.phone_out(n, true)
 	_clip(p, "Idle")
-	var tag := _label(n, "CALLING 911", Color("#ff5a4a")); tag.no_depth_test = true  # you can find them through a crowd
-	calling = {"p": p, "node": n, "level": level, "left": CALL, "tag": tag}
-	main.ui.say("Someone's calling the cops"); main.mark("call911")
+	calling = {"p": p, "node": n, "level": level, "left": CALL}
+	main.mark("call911")   # no words on screen: the phone at their ear says it
 
 func _hang_up() -> void:
 	if calling.is_empty(): return
 	var p: Dictionary = calling.p; calling.p.calling = false
-	if is_instance_valid(calling.tag): calling.tag.queue_free()
 	if is_instance_valid(calling.node) and not p.dead: p.react_t = 0.01  # _walk puts the phone away and sends them on
 	calling = {}
 
@@ -248,13 +246,15 @@ func _clip(p: Dictionary, clip: String) -> void:
 func _label(n: Node3D, text: String, col: Color) -> Label3D:
 	var old := n.get_node_or_null("Say")
 	if old: old.name = "Old"; old.queue_free()
-	var l := Label3D.new(); l.name = "Say"; l.text = text; l.modulate = col; l.font = main.ui.display; l.font_size = 64; l.pixel_size = 0.0062; l.outline_size = 18; l.outline_modulate = Color(0, 0, 0, 0.9)
+	var l := Label3D.new(); l.name = "Say"; l.text = text; l.modulate = col; l.font = load("res://assets/SeawallText.ttf"); l.font_size = 40; l.pixel_size = 0.0038; l.outline_size = 10; l.outline_modulate = Color(0, 0, 0, 0.9)
 	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED; l.position.y = 2.2; l.visibility_range_end = 45.0; n.add_child(l); return l
 
 func _box(n: Node3D, size: Vector3, at: Vector3, col: Color) -> MeshInstance3D:
 	var mi := MeshInstance3D.new(); var b := BoxMesh.new(); b.size = size
 	var m := StandardMaterial3D.new(); m.albedo_color = col; m.roughness = 0.8; b.material = m
-	mi.mesh = b; mi.position = at; n.add_child(mi); scene.props.append(mi); return mi
+	mi.mesh = b; mi.position = at; n.add_child(mi)
+	if scene.has("props"): scene.props.append(mi)   # (an officer out of a cruiser belongs to no scene)
+	return mi
 
 ## An officer on foot: the hoodie walker's top goes near black, plus a peaked cap and POLICE across the back.
 func _uniform(p: Dictionary) -> void:
@@ -263,7 +263,8 @@ func _uniform(p: Dictionary) -> void:
 			var sm = mi.get_surface_override_material(i)
 			if sm is ShaderMaterial: sm.set_shader_parameter("hue", 0.62); sm.set_shader_parameter("dark", true)
 	_box(p.node, Vector3(0.24, 0.09, 0.26), Vector3(0, 1.83, 0.0), Color("#14181f")); _box(p.node, Vector3(0.2, 0.02, 0.1), Vector3(0, 1.79, 0.17), Color("#0a0c10"))
-	var l := Label3D.new(); l.text = "POLICE"; l.font = main.ui.display; l.font_size = 40; l.pixel_size = 0.004; l.position = Vector3(0, 1.38, -0.19); l.rotation.y = PI; l.double_sided = false; p.node.add_child(l); scene.props.append(l)
+	var l := Label3D.new(); l.text = "POLICE"; l.font = main.ui.display; l.font_size = 40; l.pixel_size = 0.004; l.position = Vector3(0, 1.38, -0.19); l.rotation.y = PI; l.double_sided = false; p.node.add_child(l)
+	if scene.has("props"): scene.props.append(l)
 
 ## A bicycle: two wheels, a frame and bars.
 func _bike(at: Vector2, d: Vector2) -> void:

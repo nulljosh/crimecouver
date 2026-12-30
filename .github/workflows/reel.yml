@@ -69,6 +69,7 @@ jobs:
               - { name: 28-look-full, args: "--demo --as Ben --hour 17.5", engine: "--rendering-method forward_plus --quit-after 1500" }  # ...and in Godot's full one
               - { name: 7-compat-old-gpus, args: "", engine: "--rendering-method gl_compatibility --rendering-driver opengl3" }  # what old Macs, old PCs and the iOS simulator get
               - { name: lp-mission, args: "--demo --as Joshua --hour 16.5", res: "1920x1080", crf: 16 }  # from here down: the let's play's takes, HUD on, 1080p (tools/guide cuts them to the voice)
+              - { name: lp-brook, args: "--area brookswood --demo --as Joshua --mission four_bucks --hour 9", res: "1920x1080", crf: 16 }  # the opening: home, a car, Four Bucks
               - { name: lp-shops, args: "--demo --as Joshua --shops --hour 17", res: "1920x1080", crf: 16 }
               - { name: lp-dadshops, args: "--demo --shops --hour 17", res: "1920x1080", crf: 16 }
               - { name: lp-tab, args: "--demo --as Joshua --cross --hour 18.5", res: "1920x1080", crf: 16 }

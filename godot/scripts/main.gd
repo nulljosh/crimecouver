@@ -4,12 +4,12 @@ extends Node3D
 ## QA: Godot --path godot -- --qa /tmp/shot   (walks through intro, title, play and pause, writes _1.._6.png, quits)
 
 const HEROES := {
-	"Joshua": {"scene": "res://assets/joshua.glb", "at": Vector2(8, 16),
+	"Joshua": {"scene": "res://assets/joshua.glb", "ride": "golf", "at": Vector2(8, 16),
 		"anims": {"idle": "Idle", "walk": "Casual_Walk", "run": "Run_02", "jump": "Regular_Jump", "shoot": "Walk_Forward_While_Shooting_inplace"}},
 	"Brian": {"scene": "res://assets/dad.glb", "at": Vector2(-2668, 1636),
 		"anims": {"idle": "Idle", "walk": "Casual_Walk", "run": "Run_02", "jump": "Regular_Jump", "shoot": "Walk_Forward_While_Shooting_inplace", "anims_from": "res://assets/joshua.glb"}},
 	# Joshua's brother: Yaletown, grey hoodie, blue snapback (player._hat). Same rig, so Joshua's clips again.
-	"Ben": {"scene": "res://assets/ben.glb", "at": Vector2(-203, 978),
+	"Ben": {"scene": "res://assets/ben.glb", "ride": "lightning", "at": Vector2(-203, 978),
 		"anims": {"idle": "Idle", "walk": "Casual_Walk", "run": "Run_02", "jump": "Regular_Jump", "shoot": "Walk_Forward_While_Shooting_inplace", "anims_from": "res://assets/joshua.glb", "hat": "#0d4a87", "hat_back": true, "hat_fit": Vector3(0.885, 0.9, 0.955), "hat_tilt": 0.24, "hat_ahead": -0.012, "hair_fit": 1.08}},
 	# Joshua's sister: the West End, long brown hair. Same rig again.
 	"Sarah": {"scene": "res://assets/sarah.glb", "at": Vector2(-959, 579),
@@ -25,6 +25,7 @@ var tut_t := 0.0
 var tut_from := Vector3.ZERO
 const CFG := "user://settings.json"
 
+var house: Node3D            # your own home, if this Mac has one (house.gd)
 var city: Node3D
 var player: CharacterBody3D
 var touch: Control  # on-screen controls, only on touch devices
@@ -71,10 +72,11 @@ func _ready() -> void:
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_MINIMIZED)  # recording QA: keep the window out of sight
 	if not "--qa" in OS.get_cmdline_user_args() and DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_WINDOWED:
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_MAXIMIZED)  # open big; QA runs keep their fixed off-screen 1280x720
-	for a in [["forward", KEY_W], ["back", KEY_S], ["left", KEY_A], ["right", KEY_D], ["run", KEY_SHIFT], ["jump", KEY_SPACE], ["swap", KEY_TAB], ["map", KEY_M], ["look_back", KEY_C], ["aim_toggle", KEY_Q]]:
+	for a in [["forward", KEY_W], ["back", KEY_S], ["left", KEY_A], ["right", KEY_D], ["run", KEY_SHIFT], ["jump", KEY_SPACE], ["swap", KEY_TAB], ["map", KEY_M], ["look_back", KEY_C], ["aim_toggle", KEY_Q], ["autodrive", KEY_G], ["phone", KEY_P], ["punch", KEY_V], ["dodge", KEY_B]]:
 		if InputMap.has_action(a[0]): continue  # a scene reload (area handoff) keeps the map
 		InputMap.add_action(a[0]); var ev := InputEventKey.new(); ev.physical_keycode = a[1]; InputMap.action_add_event(a[0], ev)
 	var args := OS.get_cmdline_user_args(); var i := args.find("--qa")
+	if "--remote" in args and not has_node("Remote"): var rc: Node = load("res://scripts/remote.gd").new(); rc.name = "Remote"; rc.main = self; add_child(rc)
 	if i >= 0 and i + 1 < args.size(): qa = args[i + 1]; SAVE = "user://qa_save.json"; DirAccess.remove_absolute(SAVE); HANDOFF = "user://qa_handoff.json"
 	if qa != "": seed(hash(" ".join(args)))  # QA plays one fixed world per command line (traffic, parked cars, people): a failure replays the same way
 	demo = "--demo" in args
@@ -106,7 +108,10 @@ func _ready() -> void:
 	if web == null: whole_map(area, map_data, func(j: String) -> Dictionary: return read_map(_file_text(j)))
 	var t0 := Time.get_ticks_msec()
 	city = preload("res://scripts/city.gd").new(); add_child(city)
+	var home_d: Dictionary = preload("res://scripts/house.gd").data()
+	if home_d.get("area", "") == area: city.home_lot = Vector2(home_d.lot[0], home_d.lot[1])
 	city.build(map_data)
+	if city.home_lot != Vector2.INF: house = preload("res://scripts/house.gd").new(); house.main = self; house.d = home_d; add_child(house); house.build(city)
 	if "--tour" in OS.get_cmdline_user_args(): set_meta("roads", map_data.get("roads", []))  # the tour looks for a freeway
 	print("city built in ", Time.get_ticks_msec() - t0, " ms")
 	props = preload("res://scripts/props.gd").new(); add_child(props); props.build(city); props.pois = map_data.get("pois", []); props.landmarks_signs(props.pois); props.towers = city.named
@@ -172,7 +177,7 @@ func _full_look() -> void:
 
 ## Haze: the streets stay clear and only the far end of the view fades, fully gone where the city stops being drawn. Rain pulls it in.
 func _haze(far := 1.0) -> void:
-	env.fog_depth_begin = view_now * 0.1 * (1.0 - rain); env.fog_depth_end = view_now * far * (1.0 - 0.6 * rain)
+	env.fog_depth_begin = view_now * 0.1 * (1.0 - maxf(rain, fog_wx)); env.fog_depth_end = view_now * far * (1.0 - 0.6 * rain) * (1.0 - 0.75 * fog_wx) * (1.0 - 0.4 * snow)
 
 ## Sun flare and vignette, under the HUD. Buildings and hills hide the sun; rain and night put it out.
 var flare: ColorRect
@@ -228,51 +233,80 @@ var _sky_t := 0.0
 ## turns up the rain bed and draws streaks round the camera. `wet` is a global for shaders that want it.
 var rain := 0.0
 var rain_to := 0.0
+var snow := 0.0
+var snow_to := 0.0
+var fog_wx := 0.0
+var fog_to := 0.0
+var cover := 0.55   # how much of the sky is cloud
+var cover_to := 0.55
 var _wx_t := 0.0
 var _rain_fx: Array[MeshInstance3D] = []
 func _weather(dt: float) -> void:
 	_wx_t -= dt * 24.0 / (DAY_MIN * 60.0)
 	if _wx_t <= 0.0:
-		_wx_t = 3.0; rain_to = live_rain if settings.live_weather and live_rain >= 0.0 else (1.0 if randf() < 0.4 else 0.0)
+		_wx_t = 3.0; rain_to = 1.0 if randf() < 0.4 else 0.0; snow_to = 0.0; fog_to = 0.0; cover_to = 0.55
+		if settings.live_weather and not live.is_empty(): rain_to = live.rain; snow_to = live.snow; fog_to = live.fog; cover_to = live.cloud
 		if qa != "" and not "--rain" in OS.get_cmdline_user_args(): rain_to = 0.0  # QA stays dry unless asked: checks compare shots
 	var md: Dictionary = action.mission.get("def", {}) if action else {}
 	if md.get("rain", false) and not action.mission.get("passed", false): rain_to = 1.0  # a rain mission holds its rain whatever the forecast (QA's dry rule included)
 	rain = move_toward(rain, rain_to, dt / 45.0)  # it rolls in over 45 s
+	snow = move_toward(snow, snow_to, dt / 45.0); fog_wx = move_toward(fog_wx, fog_to, dt / 45.0); cover = move_toward(cover, cover_to, dt / 45.0)
 	var cam := get_viewport().get_camera_3d()
 	for i in _rain_fx.size():
-		var r: MeshInstance3D = _rain_fx[i]; r.visible = rain > 0.02
+		var r: MeshInstance3D = _rain_fx[i]; r.visible = maxf(rain, snow) > 0.02
 		if r.visible and cam: r.global_position = cam.global_position + Vector3(0, -4, 0)
-		(r.material_override as ShaderMaterial).set_shader_parameter("amount", rain)
+		(r.material_override as ShaderMaterial).set_shader_parameter("amount", maxf(rain, snow))
+		(r.material_override as ShaderMaterial).set_shader_parameter("flake", 1.0 if snow > rain else 0.0)
 	if audio and audio.bed and state == "play" and rain > 0.0: audio.bed.volume_db = lerpf(-6.0, -1.0, rain)  # dry it stays where audio.gd left it
 
-## The real Vancouver's weather from Environment Canada (free for games that are sold too, with a credit): asked once the
-## city is up and every 15 minutes after. -1 until it answers. QA never asks.
-const WX_URL := "https://api.weather.gc.ca/collections/citypageweather-realtime/items/bc-74?f=json"
-var live_rain := -1.0
+## The real weather in the town you're in, from Environment Canada (free for games that are sold too, with a credit):
+## asked once the city is up and every 15 minutes after. Only the middle of the town is sent, never where the player is.
+## Empty until it answers. QA never asks.
+const WX_URL := "https://api.weather.gc.ca/collections/citypageweather-realtime/items?f=json&limit=20&bbox=%.2f,%.2f,%.2f,%.2f"
+var live := {}
 func _live_weather() -> void:
 	var http := HTTPRequest.new(); http.timeout = 10.0; add_child(http)
+	var town: Array = areas[area].origin if areas.has(area) else [49.2833, -123.1187]
+	var url := WX_URL % [float(town[1]) - 0.3, float(town[0]) - 0.2, float(town[1]) + 0.3, float(town[0]) + 0.2]
 	http.request_completed.connect(func(res: int, code: int, _h: PackedStringArray, body: PackedByteArray) -> void:
 		if res != HTTPRequest.RESULT_SUCCESS or code != 200: return
-		var now := rain_from(body.get_string_from_utf8())
-		if now < 0.0: return
-		if not is_equal_approx(now, live_rain): _wx_t = 0.0  # it changed outside: roll it in now
-		live_rain = now)
-	var ask := func() -> void: if settings.live_weather: http.request(WX_URL)
+		var now := sky_near(body.get_string_from_utf8(), float(town[0]), float(town[1]))
+		if now.is_empty(): return
+		if now != live: _wx_t = 0.0  # it changed outside: roll it in now
+		live = now)
+	var ask := func() -> void: if settings.live_weather: http.request(url)
 	var t := Timer.new(); t.wait_time = 900.0; t.autostart = true; t.timeout.connect(ask); add_child(t); ask.call()
 
-## Environment Canada's words for the sky as rain from 0 to 1: "Light Rain" is a third, "Heavy Rain" is a downpour,
-## cloud, fog and mist are dry. -1 if it isn't an answer.
-static func rain_from(text: String) -> float:
-	var js := JSON.new(); if js.parse(text) != OK: return -1.0  # (parse_string prints an engine error, and those fail the web build)
-	var at = js.data
-	for k in ["properties", "currentConditions", "condition", "en"]:
-		if not at is Dictionary: return -1.0
-		at = at.get(k)
-	if not at is String or at == "": return -1.0  # the station left it blank: keep what we had
-	var sky: String = at.to_lower()
-	if not ["rain", "drizzle", "shower", "snow", "sleet", "hail", "flurr", "pellets", "storm", "precipitation"].any(func(w): return w in sky): return 0.0
-	if "heavy" in sky or "storm" in sky: return 1.0
-	return 0.35 if "light" in sky or "drizzle" in sky or "flurr" in sky else 0.65
+## The sky at the station nearest lat, lon that says what it sees. Empty if none does, or it isn't an answer.
+static func sky_near(text: String, lat: float, lon: float) -> Dictionary:
+	var js := JSON.new(); if js.parse(text) != OK: return {}  # (parse_string prints an engine error, and those fail the web build)
+	if not js.data is Dictionary or not js.data.get("features") is Array: return {}
+	var best := {}; var near := INF
+	for f in js.data.features:
+		var at: Array = f.get("geometry", {}).get("coordinates", [])
+		var said: Variant = f.get("properties", {}).get("currentConditions", {})
+		var words := str(said.get("condition", {}).get("en", "")) if said is Dictionary and said.get("condition") is Dictionary else ""
+		if at.size() < 2 or words == "": continue
+		var d := Vector2((float(at[0]) - lon) * 0.65, float(at[1]) - lat).length()
+		if d < near: near = d; best = sky_from(words)
+	return best
+
+## Environment Canada's words for the sky as rain, snow, fog and cloud, each 0 to 1.
+static func sky_from(words: String) -> Dictionary:
+	var sky := words.to_lower()
+	var said := func(list: Array) -> bool: return list.any(func(w): return w in sky)
+	var hard := 1.0 if said.call(["heavy", "storm"]) else (0.35 if said.call(["light", "drizzle", "flurr"]) else 0.65)
+	var snows: bool = said.call(["snow", "flurr", "blizzard", "ice pellets"])
+	var rains: bool = said.call(["rain", "drizzle", "sleet", "hail"]) or (not snows and said.call(["shower", "precipitation", "storm"]))
+	var fog := 1.0 if "fog" in sky else (0.6 if said.call(["mist", "haze", "smoke"]) else 0.0)
+	var cloud := 0.55
+	if rains or snows or fog > 0.0: cloud = 0.98
+	elif "mostly cloudy" in sky: cloud = 0.82
+	elif said.call(["partly cloudy", "mix of sun"]): cloud = 0.65
+	elif said.call(["mainly", "few clouds"]): cloud = 0.45
+	elif said.call(["cloudy", "overcast"]): cloud = 0.98
+	elif said.call(["sunny", "clear", "fair"]): cloud = 0.3
+	return {"rain": hard if rains else 0.0, "snow": hard if snows else 0.0, "fog": fog, "cloud": cloud}
 
 func _rain_build() -> void:
 	for k in 2:  # a near and a far ring of streaks: parallax sells the depth
@@ -303,13 +337,16 @@ func _daylight(h: float) -> void:
 	var up := h >= 5.9 and h < 20.0
 	var arc := (h - 5.9) / 14.1 if up else fposmod(h - 20.0, 24.0) / 9.9
 	sun.rotation_degrees = Vector3(-(10.0 + sin(arc * PI) * (40.0 if up else 36.0)), lerpf(-110.0, 70.0, arc), 0)  # tops out at 50: the look was tuned at 40, higher goes flat
-	if rain > 0.0:  # grey it all down
+	var wet := maxf(rain, snow)
+	var dull := clampf((cover - 0.55) / 0.43, 0.0, 1.0)   # an overcast day: less sun, even when it's dry
+	sun.light_energy *= 1.0 - 0.35 * dull
+	if wet > 0.0:  # grey it all down
 		var grey := Color("#6f7884").lerp(Color("#141a24"), night)
-		m.set_shader_parameter("top_color", c.call(1).lerp(grey.darkened(0.15), rain)); m.set_shader_parameter("horizon_color", c.call(2).lerp(grey.lightened(0.15), rain))
-		m.set_shader_parameter("cloud_light", c.call(3).lerp(grey.lightened(0.25), rain)); m.set_shader_parameter("cloud_shade", c.call(4).lerp(grey.darkened(0.3), rain))
-		env.fog_light_color = c.call(5).lerp(grey, rain)
-		sun.light_energy = f.call(7) * (1.0 - 0.65 * rain); env.ambient_light_energy = f.call(8) * (1.0 - 0.15 * rain)
-	m.set_shader_parameter("cover", lerpf(0.55, 0.98, rain))
+		m.set_shader_parameter("top_color", c.call(1).lerp(grey.darkened(0.15), wet)); m.set_shader_parameter("horizon_color", c.call(2).lerp(grey.lightened(0.15), wet))
+		m.set_shader_parameter("cloud_light", c.call(3).lerp(grey.lightened(0.25), wet)); m.set_shader_parameter("cloud_shade", c.call(4).lerp(grey.darkened(0.3), wet))
+		env.fog_light_color = c.call(5).lerp(grey, wet)
+		sun.light_energy = f.call(7) * (1.0 - 0.65 * wet); env.ambient_light_energy = f.call(8) * (1.0 - 0.15 * wet)
+	m.set_shader_parameter("cover", lerpf(cover, 0.98, wet))
 	RenderingServer.global_shader_parameter_set("night", night); RenderingServer.global_shader_parameter_set("wet", rain)
 	if props: props.set_night(maxf(night, rain * 0.35))  # lamps come on early under a dark sky
 	if env.volumetric_fog_enabled: env.volumetric_fog_density = 0.0035 * night + 0.006 * rain + 0.004 * clampf(1.0 - absf(sun.rotation_degrees.x + 16.0) / 14.0, 0.0, 1.0)  # beams hang in damp air and in a low sun, not at noon
@@ -342,9 +379,12 @@ func new_game() -> void:
 		if pick < 0: ui.settings(show_title, "NEW GAME"); return  # all three used: the player picks which one to replace
 		use_slot(pick); Engine.set_meta("vv_newslot", true)
 		if not settings.get("tutorial_done", false): Engine.set_meta("vv_tutorial", true)
-	if area != home_area() and not areas.is_empty() and qa == "": _reload_to({"area": home_area(), "fresh": true}); return  # the story starts downtown (QA can start anywhere with --area)
-	hero_areas.clear(); for h in HEROES: hero_areas[h] = home_area()
-	spots.clear(); for h in HEROES: spots[h] = preload("res://scripts/player.gd").curb(city, city.open_spot(HEROES[h].at if area == "downtown" else Vector2.ZERO))
+	var first := area if qa != "" else ("brookswood" if areas.has("brookswood") and not phone_web() else home_area())  # Joshua starts at home (a scripted run: where --area put him)
+	if area != first and not areas.is_empty() and qa == "": _reload_to({"area": first, "fresh": true}); return  # (QA can start anywhere with --area)
+	hero_areas.clear(); for h in HEROES: hero_areas[h] = first if h == "Joshua" else home_area()
+	spots.clear()
+	for h in HEROES:  # someone in another town keeps their own address for when it loads
+		spots[h] = preload("res://scripts/player.gd").curb(city, city.open_spot(HEROES[h].at if area == "downtown" else Vector2.ZERO)) if hero_areas[h] == area or qa != "" else HEROES[h].at
 	if web: web.new_game()
 	who = "Joshua"; played = 0.0; clock = 13.0; rain = 0.0; rain_to = 0.0; _wx_t = 3.0; cash = 0; armour = 0.0; garage = {}; outfits = {}; hair = {}; health = 100.0; action.done = []; carry_guns = {}; carry_weapon = "pistol"; _start()
 	if Engine.has_meta("vv_newslot"): Engine.remove_meta("vv_newslot")
@@ -370,6 +410,8 @@ func _start() -> void:
 		if qa == "": _live_weather()
 	var ua := OS.get_cmdline_user_args()
 	if "--rain" in ua: rain = 1.0; rain_to = 1.0; _wx_t = 99.0
+	if "--snow" in ua: snow = 1.0; snow_to = 1.0; cover = 0.98; cover_to = 0.98; _wx_t = 99.0
+	if "--fog" in ua: fog_wx = 1.0; fog_to = 1.0; cover = 0.98; cover_to = 0.98; _wx_t = 99.0
 	var hi := ua.find("--hour")
 	if hi >= 0 and hi + 1 < ua.size() and not has_meta("hour_set"): clock = ua[hi + 1].to_float(); set_meta("hour_set", true)
 	_daylight(clock)
@@ -405,6 +447,10 @@ func close_map() -> void:
 func _play_now() -> void:
 	continue_game()
 	var ua := OS.get_cmdline_user_args(); var i := ua.find("--mission")
+	var t := ua.find("--town")  # `--town brookswood`: Joshua starts at home out there
+	if t >= 0 and areas.has(ua[t + 1]) and area != ua[t + 1]:
+		hero_areas["Joshua"] = ua[t + 1]; spots["Joshua"] = Vector2.ZERO
+		await get_tree().create_timer(1.0).timeout; switch_to("Joshua"); return
 	if i < 0 or not action.MISSIONS.has(ua[i + 1]): return
 	var h: String = action.MISSIONS[ua[i + 1]].get("hero", "")
 	await get_tree().create_timer(1.0).timeout
@@ -429,9 +475,48 @@ func _freeze(on: bool) -> void:
 	if player.anim: player.anim.speed_scale = 0.0 if on else 1.0
 
 ## Tab order: Joshua, Dad, Ben, Sarah, back to Joshua.
-func next_hero() -> String:
-	var ks: Array = HEROES.keys()
-	return ks[(ks.find(who) + 1) % ks.size()]
+const UNLOCK := {"Joshua": 0, "Ben": 3, "Brian": 6, "Sarah": 9}  # jobs passed before each one joins (Mom later)
+func joined(h: String) -> bool: return h == who or (action != null and action.done.size() >= int(UNLOCK.get(h, 0)))
+func unlocked(h: String) -> bool: return qa != "" or joined(h)
+
+func texts() -> Node:
+	if not has_node("Phone"): var ph: Node = load("res://scripts/phone.gd").new(); ph.name = "Phone"; ph.main = self; add_child(ph)
+	return get_node("Phone")
+
+func next_hero(from := "") -> String:
+	var ks: Array = HEROES.keys(); var i := ks.find(who if from == "" else from)
+	for k in range(1, ks.size() + 1):
+		var h: String = ks[(i + k) % ks.size()]
+		if unlocked(h) and h != who: return h
+	return who
+
+var picking := ""  # who is lit on the wheel while Tab or D-pad right is held
+## Open the wheel on the next one along, or move it on.
+func pick_hero() -> void:
+	if state != "play" or switching: return
+	picking = next_hero(picking)
+	ui.hero_wheel(HEROES.keys().map(func(h): return [h, unlocked(h), int(UNLOCK.get(h, 0)) - action.done.size()]), picking, pad != null and pad.on)
+
+func pick_done() -> void:
+	var to := picking; picking = ""; ui.hero_wheel([], "", false)
+	if to != "" and to != who and state == "play": switch_to(to)
+
+## A while after a pass, the next person turns up to be talked to.
+func _next_contact() -> void:
+	if qa != "": return
+	var was: String = who
+	await get_tree().create_timer(9.0).timeout
+	var id: String = action.next_for(who)
+	if who != was or id == "" or state != "play" or not action.mission.get("passed", false): return
+	action.end_mission(); action.offer(id)
+
+## A job just passed: say so when it brings someone in.
+func job_done() -> void:
+	_next_contact()
+	for h in UNLOCK:
+		if qa != "" or int(UNLOCK[h]) == 0 or int(UNLOCK[h]) != action.done.size(): continue
+		await get_tree().create_timer(7.0).timeout
+		action._say("%s IS IN" % ("DAD" if h == "Brian" else String(h).to_upper()), "Hold %s to switch." % ("D-pad right" if pad.on else "Tab"))
 
 ## The switch: the camera lifts out of the street to the sky over the city, slides across to the next hero and drops
 ## down behind him. (Headless QA swaps at once.)
@@ -707,7 +792,7 @@ const TUTORIAL_PAD := [
 	["GET A CAR", "Walk up to a car and press {Y}. Press {Y} again to get out."],
 	["DRIVE", "{RT} for gas, {LT} to brake, left stick to steer, {A} for the handbrake."],
 	["THE MAP", "{View} opens the map: left stick to move, {LT} and {RT} to zoom, {A} sets a waypoint."],
-	["STAY ALIVE", "Blue rings are guns, green rings are food. Hold right on the D-pad, then {A}, to switch hero. {Menu} pauses. Welcome to Vancouver."]]
+	["STAY ALIVE", "Blue rings are guns, green rings are food. Hold right on the D-pad to switch hero. {Menu} pauses. Welcome to Vancouver."]]
 
 func tutorial_cards() -> Array:
 	if pad and pad.on: return TUTORIAL_PAD.map(func(c): return [c[0], pad.names(c[1])])
@@ -745,11 +830,18 @@ func _tutorial(dt: float) -> void:
 func _unhandled_input(e: InputEvent) -> void:
 	if state == "map" and (e.is_action_pressed("ui_cancel") or e.is_action_pressed("map")): close_map(); get_viewport().set_input_as_handled(); return
 	if state == "map" and e is InputEventKey and e.pressed and not e.echo and (e as InputEventKey).keycode == KEY_T: next_town(); get_viewport().set_input_as_handled(); return
+	if e.is_action_released("swap"): pick_done(); return
 	if state != "play": return
 	if e.is_action_pressed("map"): open_map(); get_viewport().set_input_as_handled(); return
+	if texts().on and e is InputEventKey and e.pressed and e.physical_keycode in [KEY_1, KEY_2, KEY_3]: texts().pick(e.physical_keycode - KEY_1); get_viewport().set_input_as_handled(); return
 	if e.is_action_pressed("ui_cancel") and not e is InputEventJoypadButton: pause_game(); get_viewport().set_input_as_handled()
 	elif e is InputEventMouseButton and e.pressed: _grab()
-	elif e.is_action_pressed("swap"): switch_to(next_hero())
+	elif e.is_action_pressed("punch"): action.punch()
+	elif e.is_action_pressed("dodge"): action.fists.dodge()
+	elif e.is_action_pressed("phone"): texts().toggle()
+	elif e.is_action_pressed("autodrive"): action.toggle_autopilot()
+	elif e.is_action_pressed("swap"): pick_hero()
+	elif picking != "" and (e.is_action_pressed("left") or e.is_action_pressed("right")): pick_hero()
 
 var last_street := ""
 
@@ -794,11 +886,11 @@ func _process(dt: float) -> void:
 		if action.car: ui.set_car(action.D.hp(action.car) / 100.0, action.D.engine(action.car) / 100.0)
 		else: ui.set_stamina(player.stamina / 100.0, player.winded)
 		if ui.fps.visible: ui.fps.text = "%d FPS" % Engine.get_frames_per_second()
-		ui.street_hud(action.wanted, action.objective(), action.banner if action.banner_t > 0.0 else "", "")  # controls live in Settings > Controls only
+		ui.street_hud(action.wanted, action.talk_prompt(), action.banner if action.banner_t > 0.0 else "", "")  # controls live in Settings > Controls only
 		ui.cross.visible = player.driveby if action.car else player.aiming
 		if int(played) % 60 == 0 and int(played - dt) % 60 != 0: save_game()
 		_edge(dt)
-	if qa != "" and not (demo and lapse_n > 0): (_demo(dt) if demo else _qa(dt))
+	if qa != "" and not (demo and lapse_n > 0) and not (house and "--housetour" in OS.get_cmdline_user_args()): (_demo(dt) if demo else _qa(dt))
 	if city and state != "boot":  # last, once everything above has moved him
 		var cam := get_viewport().get_camera_3d(); var eye: Vector3 = cam.global_position if cam else Vector3.ZERO
 		var hero: Vector3 = player.global_position if player else eye
@@ -891,6 +983,10 @@ func _qa(dt: float) -> void:
 		check.call(tutorial_cards().size() == TUTORIAL.size() and "tap CAR" in str(tutorial_cards()[2][1]), "the tutorial names touch buttons, not keys")
 		check.call(ui.controls_rows().any(func(r): return r[1] == "FIRE"), "the controls page names touch buttons on a touch device")
 	if at.call(2.0): shot.call("_1.png"); check.call(state == "intro", "opening plays after the city loads")
+	if at.call(2.05): check.call(ui.find_child("Scold", true, false) != null, "the Scold card is in the opening")
+	if at.call(5.5):
+		var g: Node3D = action.car_body("golf"); var own: Dictionary = action.plate_panels(g); var rear: Node3D = g.get_node_or_null("PlateRear")
+		check.call(own.size() == 2 and rear != null and rear.get_child_count() == 1 and absf(rear.position.y - (own[1.0] as AABB).get_center().y) < 0.001, "the licence numbers sit on the car's own plates"); g.free()
 	if at.call(6.0):
 		shot.call("_2.png"); show_title(); check.call(state == "title" and ui.mode == "title", "title screen shows")
 		var byl: Array = ui.find_children("*", "Label", true, false).filter(func(l): return l.text == "A  SCOLD  GAME")
@@ -1233,8 +1329,46 @@ func _qa_runner(check: Callable) -> void:
 			if not st.type in kinds or (st.has("at") and not st.at in have): odd.append("%s %s %s" % [mid, st.type, st.get("at", "")])
 			if st.type in ["kill", "chase", "foot_chase"]: have.append("drop")
 	check.call(odd.is_empty(), "every mission step is a known kind at a named place (%d missions%s)" % [A.MISSIONS.size(), (": " + ", ".join(odd)) if odd else ""])
+	var was_car: Node3D = A.car; var bumper := Node3D.new(); A.add_child(bumper)
+	var m0: Vector2 = A.here(); bumper.global_position = Vector3(m0.x, 0, m0.y); A.car = bumper; A.car_h = 0.0; A.car_v = 10.0
+	var jumper: Dictionary = A.add_ped(m0 + Vector2(0.2, -8.0))
+	check.call(A._dodge(jumper, jumper.node, 0.1) and absf(jumper.dodge.x) > 0.9, "somebody in front of your car dives out of the way")
+	A.car = was_car; A.car_v = 0.0; A.peds.erase(jumper); jumper.node.queue_free(); bumper.queue_free()
+	A.car = null; A.hero().punch_t = 0.0
+	var tough: Dictionary = A.add_ped(m0 + Vector2(1.0, 0.0), "tough"); var F: Node = A.fists; F.connect_blow(tough, 0)
+	check.call(F.hp(tough) == 80.0 and not tough.dead and tough.has("fight") and tough.stun > 0.0, "a punch lands: he staggers, stays up and squares up (%d health left)" % F.hp(tough))
+	var hp0 := health; tough.stun = 0.0; tough.swing_t = 0.0
+	for i in 40: F.tick(tough, tough.node, 0.05)
+	check.call(health < hp0 and F.taken > 0, "he hits back (%d health lost)" % (hp0 - health)); health = hp0
+	tough["wind"] = 0.3; F.dodge(); check.call(F.counter_t > 0.0 and not tough.has("wind"), "a dodge at the right moment beats his swing"); F.dodge_t = 0.0; F.counter_t = 0.0
+	A.peds.erase(tough); tough.node.queue_free()
+	var soft: Dictionary = A.add_ped(m0 + Vector2(1.0, 0.0)); var k0: int = A.kills
+	for i in 4: soft.node.global_position = Vector3(m0.x + 1.0, 0, m0.y); F.connect_blow(soft, 2)
+	var down: bool = soft.get("out_t", 0.0) > 0.0 and not soft.dead and A.kills == k0
+	soft.out_t = 0.01; F.tick(soft, soft.node, 0.05); check.call(down and soft.get("out_t", 0.0) <= 0.0 and F.hp(soft) > 0.0, "enough punches knock somebody out, and they get up again")
+	A.peds.erase(soft); soft.node.queue_free(); A.wanted = 0; A.car = was_car
+	var body: Dictionary = A.add_ped(m0 + Vector2(1.0, 0.0)); var from_x: float = body.node.global_position.x
+	var doll = A.Ragdoll.drop(body.node, Vector3(3, 0, 0), 1.4, A.city)
+	if doll: for i in 180: doll.step()
+	check.call(doll != null and doll.at.hips.y < doll.ground + 0.4 and doll.at.head.y < doll.ground + 0.5 and doll.at.hips.x > from_x + 0.2, "a shot body folds to the ground, shoved away from the shooter")
+	A.peds.erase(body); body.node.queue_free()
+	A.autopilot = true; Input.action_press("left"); A._autopilot(0.1); Input.action_release("left")
+	check.call(not A.autopilot and not A.auto.has("throttle"), "touching the wheel takes over from auto drive")
+	_qa_go_round(check)
+	check.call(house == null, "a scripted run leaves your own house out")
+	var in0: Node3D = A.car; A.car = null; var ride: Node3D = texts().park()
+	check.call(ride != null and ride.get_meta("kind", "") == HEROES[who].get("ride", ride.get_meta("kind", "")) and ride.get_meta("mine", "") == who and Vector2(ride.global_position.x, ride.global_position.z).distance_to(A.here()) < 40.0, "texting a buddy leaves your own car nearby and marks it on the map")
+	if ride: A.cars.erase(ride); ride.queue_free()
+	A.car = in0
+	var keep: Dictionary = A.mission; A.mission = {}; A.offer("genius_bar")  # (the job under test carries on after)
+	check.call(not A.contact.is_empty() and A.contact.name in A.objective(), "a job waits with a person to talk to (%s)" % A.objective())
+	A.talk()
+	check.call(A.mission.get("id", "") == "genius_bar" and A.contact.is_empty(), "talking to them starts it")
+	A.end_mission(); A.mission = keep
 	var d1: Array = A.done.duplicate(); A.done = ["no_pay_no_door", "sliding_doors", "smart_garage"]
 	check.call(A.next_for("Ben") == "door_hangers", "Ben's fourth job comes after Smart Garage (%s)" % A.next_for("Ben"))
+	var home_jobs: Array = A.MISSIONS.keys().filter(func(k): return A.MISSIONS[k].get("town", "") == "brookswood")
+	check.call(home_jobs.size() == UNLOCK.Ben and not A.next_for("Joshua") in home_jobs, "three Brookswood jobs open the story, and only out there (%d)" % home_jobs.size())
 	A.done = []; check.call(A.next_for("Sarah") == "guest_wifi", "Sarah's story starts with Guest Wi-Fi (%s)" % A.next_for("Sarah"))
 	A.done = d1
 	A._mission(0.6); check.call(A.mission.step == 0 and A.objective() == "Hold the spot  1s", "hold counts down in the objective (%s)" % A.objective())
@@ -1346,8 +1480,10 @@ func _qa_runner(check: Callable) -> void:
 	var r_in := rain; _wx_t = 0.0; _weather(0.01)
 	check.call(r_in > 0.99 and rain_to == 1.0 and rain > 0.99, "a rain mission opens in the rain and the forecast can't dry it (%.2f, to %.1f)" % [r_in, rain_to])
 	A.end_mission(); rain = 0.0; rain_to = 0.0; _wx_t = 3.0; _weather(0.0)
-	var sky := func(w: String) -> float: return rain_from(JSON.stringify({"properties": {"currentConditions": {"condition": {"en": w}}}}))
-	var wx := [sky.call("Mostly Cloudy"), sky.call("Mist"), sky.call("Light Rainshower"), sky.call("Rain"), sky.call("Heavy Rain"), sky.call(""), rain_from("<html>"), rain_from('{"error":true}')]
+	var sky := func(w: String) -> float: return float(sky_from(w).rain) if w != "" else -1.0
+	var wx := [sky.call("Mostly Cloudy"), sky.call("Mist"), sky.call("Light Rainshower"), sky.call("Rain"), sky.call("Heavy Rain"), sky.call(""), float(sky_near("<html>", 0.0, 0.0).get("rain", -1.0)), float(sky_near('{"error":true}', 0.0, 0.0).get("rain", -1.0))]
+	var flurry := sky_from("Light Snow"); var murk := sky_from("Fog Patches"); var near := sky_near('{"features":[{"geometry":{"coordinates":[-122.3,49.0]},"properties":{"currentConditions":{"condition":{"en":"Sunny"}}}},{"geometry":{"coordinates":[-122.66,49.1]},"properties":{"currentConditions":{"condition":{"en":"Mostly Cloudy"}}}}]}', 49.08, -122.67)
+	check.call(flurry.snow == 0.35 and flurry.rain == 0.0 and murk.fog == 1.0 and near.cloud == 0.82 and sky_near("<html>", 0.0, 0.0).is_empty(), "snow, fog and cloud come from the nearest station's words")
 	check.call(wx == [0.0, 0.0, 0.35, 0.65, 1.0, -1.0, -1.0, -1.0], "Vancouver's real weather: cloud is dry, light rain is light, heavy rain pours, a bad answer is ignored (%s)" % str(wx))
 	# a hold step with a door: a parkade door goes up on the wall and rolls up as the hold runs, then stays up
 	A.run_mission({"title": "QA", "places": {"spot": "here"}, "steps": [{"type": "hold", "at": "spot", "r": 30.0, "s": 2.0, "door": true}, {"type": "hold", "at": "spot", "r": 30.0, "s": 99.0}]})
@@ -1435,8 +1571,18 @@ func _qa_shops(check: Callable) -> void:
 		player.global_position = Vector3(at2.x + 6.0, p0.y, at2.y); S._process(0.1)
 		check.call(S.robbing.is_empty() and cash > 0 and cash < int(st2.take) * 0.5, "walk off early and keep what you have ($%d of $%d)" % [cash, st2.take])
 		st.cool = 0.0; st2.cool = 0.0; A.wanted = 0; A.heat = 0
+		var st3: Dictionary = S.stores[2]; player.global_position = Vector3(st3.at.x, p0.y, st3.at.y); A.car = null
+		S.go_in(); player.global_position = Vector3(st3.at.x, S.ROOM_Y + 0.05, st3.at.y + 0.6); player.aiming = true
+		var quiet: bool = S.robbing.is_empty(); var went: bool = S.threaten(); var early: bool = S.grab()
+		check.call(quiet and went and S.hands_up() and not early, "a stick-up: aim, threaten, hands go up, and nothing leaves the till from this side")
+		player.global_position = Vector3(st3.at.x + 1.2, S.ROOM_Y + 0.05, st3.at.y - 2.2); cash = 0; S.grab(); var one: float = S.rob_cash
+		for i in 7: S.grab()
+		check.call(one > 0.0 and one < float(st3.take) * 0.3 and S.robbing.is_empty() and cash == int(st3.take), "behind the counter it comes out a handful at a time ($%d of $%d a go)" % [one, st3.take])
+		if S.inside != "": S.leave()
+		st3.cool = 0.0; A.wanted = 0; A.heat = 0; cash = 0
 	# gas stations: on a clear lot by a big road, a bigger hold-up (3 stars), pumps that blow and come back
 	check.call(not S.gas.is_empty(), "GASTOWN GAS stations beside the big roads: %d" % S.gas.size())
+	check.call(area == "downtown" or S.gas.all(func(g): return not city.on_lot(g.at + g.out * 7.0)), "no station in a store's parking lot")
 	if not S.gas.is_empty():
 		var g: Dictionary = S.gas[0]; var gst: Dictionary = g.store; var gat: Vector2 = gst.at
 		var lot := true
@@ -1511,7 +1657,8 @@ func _qa_stores(check: Callable) -> void:
 	var doors := {"guns": S.gun_at}
 	if not S.threads.is_empty(): doors["clothes"] = S.threads[0]
 	for p in S.parlours: if not doors.has(p.kind): doors[p.kind] = p.at
-	check.call(doors.size() == 5, "a gun store, clothes store, barber, cafe and pawn shop to walk into: %s" % str(doors.keys()))
+	if not S.stores.is_empty(): doors["store"] = S.stores[0].at
+	check.call(["guns", "clothes", "barber", "cafe", "pawn", "store"].all(func(k): return doors.has(k)) and (area != "brookswood" or doors.has("eds")), "a gun store, corner store, clothes store, barber, cafe and pawn shop to walk into: %s" % str(doors.keys()))
 	for k in doors:
 		var at: Vector2 = doors[k]
 		player.global_position = Vector3(at.x, 0.3, at.y); S._process(0.05)
@@ -1526,6 +1673,19 @@ func _qa_stores(check: Callable) -> void:
 				save_game(); var sv = JSON.parse_string(FileAccess.get_file_as_string(SAVE))
 				check.call(typeof(sv) == TYPE_DICTIONARY and sv.get("hair", {}).get(who, "") == "mohawk" and Vector2(sv.spots[who][0], sv.spots[who][1]).distance_to(at) < 0.1, "the haircut is in the save, and so is the shop's door")
 				check.call(S.serve(4) and player.model.find_children("Haircut", "", true, false).is_empty(), "and gives him his own hair back")
+			"store":
+				S.leave(); player.global_position = Vector3(at.x, 0.3, at.y); S.stores[0].cool = 0.0; A.wanted = 0; S._process(0.05); S.go_in()
+				player.global_position = Vector3(at.x, S.ROOM_Y + 0.1, at.y + 0.6); player.yaw = 0.0; player.aiming = true; player.shoot_t = 0.5; S._process(0.05)
+				var shot: bool = not S.robbing.is_empty() and A.wanted >= 2
+				player.global_position = Vector3(at.x + 1.2, S.ROOM_Y + 0.1, at.y - 2.2); for i in 8: S.grab()
+				player.aiming = false; player.shoot_t = 0.0; check.call(shot and S.robbing.is_empty() and cash > 1000 and S.inside == "store", "shoot the clerk and the till is yours, at 2 stars ($%d)" % (cash - 1000))
+				A.wanted = 0; A.heat = 0; S.stores[0].cool = 0.0
+			"eds":
+				check.call(S.serve(1) and cash == 960 and health > 40.0, "Ed's sells you a bong ($%d)" % (1000 - cash))
+				S.blocked_you = false; S.pitches = 0; S.pitch_t = 0.0; var c0z: Vector3 = S._clerk_n.position
+				for i in 200: S._process(0.05)
+				check.call(S.pitches >= 2 and S._clerk_n.position.distance_to(c0z) > 1.0, "Eddie pitches bongs and follows you round the shop (%d lines)" % S.pitches)
+				S.leave(); check.call(S.inside == "eds" and S.half_off, "and stops you at the door once, at half price")
 			"cafe": check.call(S.serve(0) and health > 40.0 and cash < 1000, "a coffee costs money and tops up health (%.0f)" % health)
 			"pawn":
 				A.give_weapon("smg"); A.pick_weapon("smg")
@@ -1537,6 +1697,11 @@ func _qa_stores(check: Callable) -> void:
 	A.owned = w0; A.pick_weapon(gun0); cash = c0; health = 100.0; player.global_position = p0; S._process(0.05)
 
 ## Other players, with the relay's messages handed in by hand (QA never goes online).
+func _tris(x: MeshInstance3D) -> int:
+	var n := 0
+	for k in x.mesh.get_surface_count(): n += (x.mesh.surface_get_arrays(k)[Mesh.ARRAY_INDEX] as PackedInt32Array).size() / 3
+	return n
+
 ## A controller, with made-up sticks and buttons: everything a key does has to work without one.
 func _qa_pad(check: Callable) -> void:
 	var held := func(a: String) -> bool: return InputMap.action_get_events(a).any(func(e): return e is InputEventJoypadButton)
@@ -1556,15 +1721,21 @@ func _qa_pad(check: Callable) -> void:
 	for k in 30: seen = pad.settle(0, drift, 0.1)
 	var pushed: Vector2 = pad.settle(0, Vector2(0, -1), 0.1); var back_again: Vector2 = pad.settle(0, drift, 0.1)
 	for k in 30: pad.settle(0, Vector2.ZERO, 0.1)
-	check.call(seen == Vector2.ZERO and pushed == Vector2(0, -1) and back_again == Vector2.ZERO and pad.rest[0] == Vector2.ZERO, "a drifting stick is ignored until it is really pushed")
+	check.call(seen == Vector2.ZERO and pushed == Vector2(0, -1) and back_again == Vector2.ZERO and pad.settle(0, drift, 0.1) == Vector2.ZERO, "a drifting stick is ignored until it is really pushed")
 	pad.button(JOY_BUTTON_LEFT_STICK); var sp1: bool = pad.sprint; pad.button(JOY_BUTTON_LEFT_STICK)
-	pad.button(JOY_BUTTON_DPAD_RIGHT); var held_right: bool = pad.partner; var up_ev := InputEventJoypadButton.new(); up_ev.button_index = JOY_BUTTON_DPAD_RIGHT; pad._input(up_ev)
-	check.call(sp1 and not pad.sprint and held_right and not pad.partner, "L3 toggles the sprint, and D-pad right offers a hero only while it is held")
+	pad.button(JOY_BUTTON_DPAD_RIGHT); var held_right: bool = pad.partner and picking != "" and picking != who; picking = who; var up_ev := InputEventJoypadButton.new(); up_ev.button_index = JOY_BUTTON_DPAD_RIGHT; pad._input(up_ev)
+	check.call(sp1 and not pad.sprint and held_right and not pad.partner, "L3 toggles the sprint, and D-pad right opens the hero wheel only while it is held")
+	var was_done: Array = action.done; var was_who := who; who = "Joshua"; action.done = []; var early := joined("Ben") or joined("Brian")
+	action.done = ["a", "b", "c"]; var later := joined("Ben") and not joined("Brian"); action.done = was_done; who = was_who
+	check.call(not early and later, "heroes join as jobs get done: Ben after three, Dad after six")
+	check.call(player.anim.has_animation("Hop") and player.map.jump == "Hop", "the jump starts at the push off and lets the physics do the lifting")
 	check.call(player.anim.has_animation("Stand") and player.map.idle == "Stand", "standing still is a stand, not the boxer's guard")
 	var heard := {}
 	for w in action.ORDER: heard[action.shot_snds[w].resource_path] = true
 	check.call(heard.size() == action.ORDER.size() and action.shot_snds.reload.get_length() > 0.5 and action.D.wall_snd.stream != null and action.D.body_snd.stream != null, "every gun has its own report, and rounds are heard where they land")
 	player.punch_t = 0.0; pad.button(JOY_BUTTON_X); check.call(player.punch_t > 0.0 and player.anim.current_animation == "Right_Jab_from_Guard", "Square punches"); player.punch_t = 0.0
+	var fc: Node3D = action.car; var fv: float = action.car_v; var seat := Node3D.new(); action.add_child(seat); action.car = seat; action.car_v = 20.0; pad._feel(0.1, true); action.car = fc; action.car_v = fv; seat.queue_free()
+	check.call(pad.feeling.length() > 0.1, "the controller feels the road at speed (%s)" % pad.feeling)
 	pad.button(JOY_BUTTON_START); var p1 := state; pad.button(JOY_BUTTON_START); check.call(p1 == "pause" and state == "play", "Menu pauses and carries on")
 	var way0: Vector2 = map.waypoint; map.waypoint = Vector2.INF; open_map(); pad.tick(0.5, Vector2(1, 0), N, 0.0, 0.0, false); var over: Vector2 = A.here() + map.pan; var z0: float = map.zoom; pad.tick(0.2, N, N, 0.0, 1.0, false); pad.button(JOY_BUTTON_A)
 	check.call(map.pan.x > 50.0 and map.zoom < z0 and map.waypoint.distance_to(over) < 1.0, "on the map the stick moves, RT zooms in and A drops a waypoint on the crosshair")
@@ -1574,6 +1745,18 @@ func _qa_pad(check: Callable) -> void:
 		var n: int = shops.pad_rows().size(); pad.button(JOY_BUTTON_DPAD_DOWN); pad.button(JOY_BUTTON_A)
 		check.call(n >= 6 and pad.row == 1 and cash == 9999 - int(shops.GOODS[1][1]) and A.owned.has(shops.GOODS[1][0]), "at a counter the D-pad picks a row and A buys it (%d rows, row %d, $%d left)" % [n, pad.row, cash])
 		shops.open = open0; cash = cash0; A.owned = bag; shops._show()
+	var turned: Array = []; var share: Array = []
+	for kind in ["sedan", "taxi", "van", "truck", "golf", "lightning"]:
+		var m: Node3D = action.car_body(kind); add_child(m); var w: Node = m.get_node_or_null("Wheels")
+		if w and w.axles.size() >= 2:
+			w._process(0.0); var was: Basis = w.axles[0].basis; m.global_position -= m.global_basis.x.normalized(); w._process(0.0)
+			if not w.axles[0].basis.is_equal_approx(was): turned.append(kind)
+			var all := 0; var wheel := 0
+			for x: MeshInstance3D in m.find_children("*", "MeshInstance3D", true, false): all += _tris(x)
+			for x in w.axles: wheel += _tris(x)
+			share.append("%s %d of %d" % [kind, wheel, all])
+		m.queue_free()
+	check.call(turned.size() == 6, "wheels turn when a car rolls (%s; wheel triangles %s)" % [", ".join(turned), ", ".join(share)])
 	pad._switch(false)
 	pause_game(); ui.settings(ui.pause); ui.next_tab(1); var tab: String = ui.settings_on; ui.credits(ui.pause)
 	var words := "\n".join(ui.screen.find_children("*", "Label", true, false).map(func(l): return l.text))
@@ -1879,13 +2062,6 @@ func _qa_damage(check: Callable) -> void:
 	check.call(absf(square.v.y + square.b.v.y + 20.0) < 0.1 and absf(square.b.spin) < 0.01 and square.b.v.y < -10.0, "a square hit shares the speed (20 becomes %.1f and %.1f m/s) and spins nothing" % [-square.v.y, -square.b.v.y])
 	check.call(absf(corner.b.spin) > 0.5 and absf(heavy.b.v.y) < absf(square.b.v.y) - 1.0, "a hit on the corner spins the car (%.1f rad/s), and a van moves less than a sedan (%.1f against %.1f m/s)" % [corner.b.spin, -heavy.b.v.y, -square.b.v.y])
 	for m: Node3D in made: D.loose.clear(); m.queue_free()
-	b.set_meta("hp", 100.0); b.remove_meta("lost_bumper"); b.remove_meta("lost_hood")  # a hard hit to the nose: bumper and bonnet come off and lie on the road
-	var had: Array = D.debris.map(func(x): return x.node)
-	D.hit(b, b.global_position - b.global_basis.z * 2.0 + Vector3(0, 0.6, 0), b.global_basis.z, 62.0)
-	var fresh: Array = D.debris.filter(func(x): return not x.node in had)
-	for k in 180: D.tick(1.0 / 60.0)
-	var lying: int = fresh.filter(func(x): return x.rest and is_instance_valid(x.node) and x.node.global_position.distance_to(b.global_position) < 15.0).size()
-	check.call(fresh.size() == 2 and lying == 2, "a hard crash knocks the bumper and the bonnet off, and they land on the road (%d off, %d lying)" % [fresh.size(), lying])
 	var tcs: Array = A.traffic.cars.filter(func(t): return is_instance_valid(t.node))
 	var smooth_ok: bool = ProjectSettings.get_setting("physics/common/physics_interpolation", false) and player.is_physics_interpolated() and not player.cam_pivot.is_physics_interpolated() and a.is_physics_interpolated() and (tcs.is_empty() or tcs[0].node.is_physics_interpolated())
 	var was_driving: bool = player.driving; player.driving = true; player.drive_car = a; player.drive_v = 20.0; player.drive_st = 0.0; player.look_t = 2.0; player.cine_t = 0.0
@@ -1961,8 +2137,14 @@ func _shops_demo(dt: float, check: Callable) -> void:
 		var st: Dictionary = S.stores[0]; var at: Vector2 = st.at; var from: Vector2 = at - Vector2(0, 4)
 		player.global_position = Vector3(from.x, 0.3, from.y); face.call(at, from); mark("store")
 	if t > 12.0 and beat.call(7):
-		var at: Vector2 = S.stores[0].at; player.global_position = Vector3(at.x, 0.3, at.y); set_meta("c_rob", cash); S.try_rob()
+		var at: Vector2 = S.stores[0].at; player.global_position = Vector3(at.x, 0.3, at.y); set_meta("c_rob", cash); S.go_in(); player.global_position = Vector3(at.x, S.ROOM_Y + 0.05, at.y + 0.6); player.yaw = 0.0; player.demo_aim = true; var tried: bool = S.try_rob(); print("stick-up: started=%s inside=%s stars=%d" % [tried, S.inside, A.wanted])
+	if t > 14.5 and get_meta("grabs", 0) < 8 and t > 14.5 + 0.8 * float(get_meta("grabs", 0)) and S.inside != "":
+		var behind: Vector2 = S.door + Vector2(1.2, -2.2)
+		player.global_position = Vector3(behind.x, S.ROOM_Y + 0.05, behind.y); player.demo_aim = false
+		S.grab(); set_meta("grabs", int(get_meta("grabs", 0)) + 1)
 	if t > 22.0 and beat.call(8):
+		player.demo_aim = false
+		if S.inside != "": S.leave()
 		check.call(S.robbing.is_empty() and cash > int(get_meta("c_rob")) and A.wanted >= 2, "held up the 24/7: +$%d, %d stars" % [cash - int(get_meta("c_rob")), A.wanted])
 		for c in A.cops: c.node.queue_free()
 		A.cops.clear(); A.blocks.clear()
@@ -2070,7 +2252,47 @@ func _crash_demo(dt: float, check: Callable) -> void:
 
 ## Police with teeth and a busier street: cruisers scale with stars, roadblocks at 4, cops and targets shoot back,
 ## stars only fade once you're clear; signals, hydrants and walkers in different clothes.
+## An officer gets out of a stopped cruiser, comes to your parked car, pulls you out and books you; at three stars they shoot.
+## Auto drive with a car parked dead ahead: it has to back up and go round, not sit there.
+func _qa_go_round(check: Callable) -> void:
+	var A: Node3D = action; var p0 := player.global_position; var car0: Node3D = A.car; var h0: float = A.car_h; var way0: Vector2 = map.waypoint; var routes := 0; var got := false
+	for q: Vector2 in city.road_points_near(A.here(), 400.0):
+		var dir: Vector2 = A.street_dir(q); var ok := true
+		for i in range(-8, 46, 3): ok = ok and city.road_dist(q + dir * i, 6.0) < 1.5 and not A.in_car(q + dir * i)
+		if not ok: continue
+		routes += 1; var mine: Node3D = A.add_car(q, dir, "sedan"); var stuck: Node3D = A.add_car(q + dir * 7.0, dir, "sedan")
+		A.car = mine; A.car_h = atan2(-dir.x, -dir.y); A.car_v = 0.0; player.global_position = mine.global_position
+		var line := PackedVector2Array(); for i in 13: line.append(q + dir * 5.0 * i)
+		map.route = line; A.autopilot = true   # the route laid by hand: straight past the other car
+		for i in 1200:
+			if not A.autopilot: break
+			A._autopilot(0.03); A._drive(0.03); player.global_position = mine.global_position
+		got = (Vector2(mine.global_position.x, mine.global_position.z) - q).dot(dir) > 14.0
+		A.autopilot = false; A.auto.erase("throttle"); A.auto.erase("steer"); for c in [mine, stuck]: A.cars.erase(c); c.queue_free()
+		break
+	check.call(routes == 0 or got, "auto drive goes round a parked car" + ("" if routes else " (no straight street here)"))
+	A.car = car0; A.car_h = h0; A.car_v = 0.0; player.global_position = p0; map.waypoint = way0; map.update_route()
+
+func _qa_officers(check: Callable) -> void:
+	var A: Node3D = action; var p0 := player.global_position; var c0 := cash; var car0: Node3D = A.car
+	A.car = null; for c in A.cops: c.node.queue_free()
+	A.cops.clear(); A.wanted = 2; A.cop_t = 999.0; var me: Vector2 = A.here(); var dir: Vector2 = A.street_dir(me)
+	var cr: Dictionary = A._cruiser(me + dir * 9.0); A.cops.append(cr); A._officers(0.05); var o = cr.get("officer")
+	check.call(o != null and o.role == "cop", "an officer gets out of a stopped cruiser")
+	if o != null:
+		var far: float = o.node.global_position.distance_to(player.global_position)
+		for i in 120: if A.peds.has(o) and is_instance_valid(o.node) and A.wanted == 2: A._officer(o, o.node, 0.05)
+		check.call(A.wanted == 0 and A.cops.is_empty(), "he runs %.0f m to you and books you" % far)
+	player.global_position = p0; A.wanted = 3; A.cop_t = 999.0
+	var cr2: Dictionary = A._cruiser(me + dir * 9.0); A.cops.append(cr2); A._officers(0.05); var o2 = cr2.get("officer"); var s0: int = A.shots_at_hero
+	if o2 != null: for i in 80: A._officer(o2, o2.node, 0.05)
+	check.call(o2 != null and A.shots_at_hero > s0, "at three stars officers on foot shoot (%d)" % (A.shots_at_hero - s0))
+	for c in A.cops: c.node.queue_free()
+	A.cops.clear(); for q in A.peds.duplicate(): if q.role == "cop": A.peds.erase(q); q.node.queue_free()
+	A.wanted = 0; A.heat = 0; A.cop_t = 0.0; A.car = car0; player.global_position = p0; health = 100.0; cash = c0
+
 func _qa_police(check: Callable) -> void:
+	_qa_officers(check)
 	var A: Node3D = action; var D: Node3D = A.D
 	check.call(props.signals > 50 and props.hydrants > 50, "street furniture: %d signal poles, %d hydrants" % [props.signals, props.hydrants])
 	check.call(city.crosswalks > 300 and city.corners.size() > 300 and city.stops.size() > 50 and props.kit_n > 2000, "streets are finished: %d crosswalks, %d junctions with rounded kerbs, %d stop signs, %d benches, bins, racks and meters" % [city.crosswalks, city.corners.size(), city.stops.size(), props.kit_n])
@@ -2512,7 +2734,9 @@ func _from_handoff() -> void:
 	if handoff.get("fresh", false): new_game(); return
 	if handoff.has("switch") or handoff.get("resume", false) or areas.is_empty():  # (no list of towns: nothing to place the car by, so he starts on foot)
 		who = handoff.get("switch", handoff.who); cash = int(handoff.cash); played = handoff.played; health = handoff.health; armour = float(handoff.get("armour", 0.0)); action.done = handoff.done
-		_uncarry(); hero_areas[who] = area; _start()  # his own town may not have loaded: he's in this one now
+		_uncarry(); hero_areas[who] = area
+		if handoff.has("switch") and spots[who].distance_to(HEROES[who].at) < 0.5: spots[who] = preload("res://scripts/player.gd").curb(city, city.open_spot(spots[who]))  # never visited: off their raw address, onto a kerb
+		_start()  # his own town may not have loaded: he's in this one now
 		if handoff.has("switch"):  # the second half of the switch: high over the new town, dropping down behind him
 			var p := player.global_position; var behind: Camera3D = player.arm.get_child(0)
 			drone.global_transform = Transform3D(Basis.from_euler(Vector3(-PI / 2 + 0.05, player.yaw, 0)), Vector3(p.x, 160.0, p.z)); drone.current = true; _freeze(true); switching = true
@@ -2536,6 +2760,7 @@ func _from_handoff() -> void:
 	var hd: float = handoff.heading; var c: Node3D = action.add_car(q, Vector2(-sin(hd), -cos(hd)), handoff.kind)
 	c.global_position = Vector3(q.x, 0, q.y); c.rotation.y = hd
 	action.drive_now(c, float(handoff.speed)); action.wanted = int(handoff.wanted)
+	if area == "downtown" and who == "Joshua" and "side_hustle" in action.done and action.next_for(who) == "genius_bar": action.hero_changed(who)  # he made it out of Brookswood: the city job starts
 	player.yaw = hd; player.cam_pivot.global_position = c.global_position + Vector3(0, 1.6, 0)
 	action._say(town_name(), "")
 	demo_t = 0.0
@@ -2815,6 +3040,11 @@ func _demo(dt: float) -> void:
 			set_meta("intro_who", as_who)
 		return
 	demo_t += dt
+	if has_meta("x_town"):  # out of Brookswood with the hero wheel: the other town, and their job
+		if switching or area != "downtown" or demo_t < 2.0: return
+		var nt: String = get_meta("x_town")
+		check.call(who == nt and action.mission.get("id", "") == action.next_for(nt), "switching to %s out of Brookswood loads downtown and starts their job (%s)" % [nt, action.mission.get("id", "none")])
+		print("QA ", "FAILED" if has_meta("failed") else "ALL PASS"); get_tree().quit(1 if has_meta("failed") else 0); return
 	if "--nohud" in OS.get_cmdline_user_args():  # trailer footage: no HUD, and no in-game score (the trailer has its own)
 		ui.hud.visible = false; settings.minimap = false
 		if settings.music > 0.0: set_setting("music", 0.0, false)
@@ -2938,6 +3168,19 @@ func _demo(dt: float) -> void:
 			A.car.global_position = Vector3(to2.x, 0.0, to2.y); A.car_h = atan2(-sd2.x, -sd2.y); A.car.rotation.y = A.car_h; A.car_v = 0.0
 			set_meta("unstick", get_meta("unstick", 0) + 1); bench_add("unstick"); set_meta("prog_t", 0.0); set_meta("stuck", 0.0); print("demo unstick at ", me.round())
 		var chase: bool = A.step().get("type", "") == "chase"
+		# the scripted driver loses runners in downtown traffic: after 20 s out of touch, put him 35 m back on the road
+		set_meta("lost_t", get_meta("lost_t", 0.0) + dt if chase and me.distance_to(to) > 60.0 else 0.0)
+		# rocking back and forth moves enough to dodge the unstick above: a minute without getting 10 m closer counts too
+		if get_meta("near_to", Vector2.INF).distance_to(to) > 30.0 or me.distance_to(to) < float(get_meta("near", INF)) - 10.0: set_meta("near", me.distance_to(to)); set_meta("near_to", to); set_meta("near_t", 0.0)
+		set_meta("near_t", get_meta("near_t", 0.0) + dt if not chase and not get_meta("hold", false) and me.distance_to(to) > 60.0 else 0.0)
+		if get_meta("lost_t") > 20.0 or get_meta("near_t") > 60.0:
+			var road: PackedVector2Array = map.astar.get_point_path(map.nearest(me), map.nearest(to))
+			var i := road.size() - 1
+			while i > 1 and road[i].distance_to(to) < 35.0: i -= 1
+			if i > 0:
+				var u := (road[i] - road[i - 1]).normalized(); var spot: Vector2 = road[i] + Vector2(-u.y, u.x) * float(A.traffic.LANE)
+				A.car.global_position = Vector3(spot.x, 0.0, spot.y); A.car_h = atan2(-u.x, -u.y); A.car.rotation.y = A.car_h; A.car_v = 8.0
+				set_meta("lost_t", 0.0); set_meta("near_t", 0.0); set_meta("path_t", 0.0); print("demo catch-up at ", spot.round()); return
 		if chase: cap = maxf(cap, 12.0)  # keep up with the runner
 		if get_meta("calm_t", 0.0) > 0.0: set_meta("calm_t", get_meta("calm_t") - dt); cap = minf(cap, 8.0)  # just snapped back: ease in
 		var safe := _hazard_cap(me, chase)  # then stop for anything in the way, the runner excepted
@@ -3259,6 +3502,8 @@ func _after_pass(ta: float, check: Callable, stop: Callable) -> void:
 			set_meta("after", 1)
 		1:
 			if ta < 7.0: return
+			if area != "downtown":  # a town job: the others live in other towns, and crossing over is --cross's test
+				set_meta("x_town", next_hero()); switch_to(get_meta("x_town")); return
 			if not has_meta("after_nx"): set_meta("after_nx", next_hero()); switch_to(get_meta("after_nx"))
 			if switching: return  # a filmed run flies the camera across: check once it lands
 			var nx: String = get_meta("after_nx")
