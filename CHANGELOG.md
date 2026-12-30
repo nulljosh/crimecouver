@@ -2,7 +2,83 @@
 
 All the releases, newest first. Every version is tagged on GitHub with builds attached.
 
-## Unreleased
+## 6.1.0: Brookswood
+Fixed: dying or getting booked while walking up to a car could leave you invisible.
+New: the Orchard Store is a real glass store at Howe and Georgia. Break the door and clear the tables (After Hours).
+New: the art gallery has its columns, steps, copper roof and dome.
+Better: the browser game is Brookswood. You start there on any device and stay there, so it loads faster.
+Better: less on screen. Heroes no longer crack a line when you take a car or pick up stars, and posts about you no longer pop into the corner (they are on the pause screen).
+New: you can see who is driving. Every moving car has someone at the wheel, you included, and Dad drives while you shoot.
+New: getting in and out of a car. The door swings open, you fold into the seat and it shuts behind you.
+New: sunrise and sundown, gold most days and pink on some.
+Fixed: Joshua's Golf and Ben's pickup had their steering wheels on the wrong side.
+New: the weather outside is the weather in the game, town by town: rain, snow, fog and cloud.
+New: stick-ups. Pull your gun, press Square (or V) to make the clerk put their hands up, or shoot them, then walk behind the counter and take the till a handful at a time.
+Better: people crumple where they are hit instead of all falling the same way, and stay down longer.
+Fixed: flat slabs flew off cars when you shot them.
+Better: speech over heads is small and quiet, the big signs inside shops are gone, and job lines stay on the map instead of across the screen.
+Fixed: black car windows, and the opening's "presents" card is blue.
+Better: no more "911" banner over a witness.
+Fixed: licence numbers sit on each car's own plate, not below it.
+New: the opening starts with the Scold card.
+Fixed: the walk through real Vancouver on the web sent everyone back to the game after 20 seconds, saying Google's scan was used up.
+Fixed: a few more real shop names downtown got joke names.
+New: Dad drives a grey pickup with a green canopy and a garage door monster on the side.
+New: trees with real leaves and bark. Trees, lamps and poles stop a car now.
+New: Brookswood looks like Brookswood. Houses have siding, garage doors and driveways, 82 real shops have signs on the right walls, hedges and shrubs grow out front, and tall firs stand over the yards.
+New: parking lots have painted stalls with cars parked in them, in every town.
+New: the False Creek boat has a real hull, a windscreen and seats. It was a box.
+Fixed: trees grew out of the bridges.
+New: the app icon.
+Better: every gun has its own sound, with the street throwing it back, plus reload, punch, car door and bullet hits.
+Better: the controller follows the GTA VI layout, and a stick that drifts no longer walks the hero on its own.
+New: a new game starts with Joshua at home in Brookswood, with three jobs there before town.
+New: heroes join as you play (Ben after three jobs, Dad after six, Sarah after nine), picked from a wheel.
+New: jobs start by talking to someone, and the big yellow beam is gone (the map still shows where to go).
+Better: no more mission text across the screen; the map (M) lists what to do.
+New: Joshua drives a black hatchback wagon, Ben a red electric pickup, and every car has plates.
+New: people dive out of the way of your car, stay on the sidewalk more, and the suburbs are quieter.
+New: see-through windows on the cars, with seats, a dash and a wheel behind them.
+New: at two stars officers get out, run you down, drag you from a parked car and book you. At three they shoot.
+New: you can walk into corner stores and gas kiosks, and hold them up from inside.
+New: a home of your own. Build the floor plan in Homeqi and walk through it on that computer. It is never part of the download.
+Better: auto drive goes round a parked car in the way instead of sitting behind it, and says so if it is truly stuck.
+New: auto drive follows your waypoint (G, or D-pad up).
+New: a phone (P). Text Ben and he brings your car round.
+New: real fist fights. Punches land, people stagger, some hit back, and you can dodge (V and B, or Square and Circle).
+New: the controller lets you feel the road, brakes, punches, landings and your heartbeat.
+New: hold-ups happen inside the store. And Ed's in Brookswood is open.
+New: police get out of their cars. They pull you out of yours, or shoot.
+New: wheels turn.
+Better: the jump.
+Fixed: no more gas station in the McDonald's parking lot.
+New: two jobs. Ben holds up a liquor store on Howe, and Joshua lifts a developer's phone at a club on Granville.
+Better: Joshua's body keeps its shape when he aims, and the big banner lettering and floating shop names are gone.
+New: the sun flares in the lens when you look toward it, and a low sun hangs in the air.
+New: crashes have weight. Clip a corner and the car spins, a van shrugs off more than a sedan, and one car can knock into the next.
+New: real shops in twelve more towns, from Surrey to Chilliwack. The big burger and coffee places have tall signs by the road.
+Better: Sarah's head is the right size for her body.
+Better: tree trunks are brown at sunrise, not yellow, and suburban trees keep their branches off the road.
+Fixed: shops and offices in the suburbs with no known height stood six storeys tall.
+Better: Joshua has a new model that matches Dad and Ben. Sarah has a neck.
+Fixed: the menu and loading pictures were stretched, so everyone looked too tall and thin.
+Better: parked cars sit at the kerb, so traffic no longer jams behind them.
+Fixed: 913 trees and lamp posts that stood in the middle of the road.
+Fixed: people who bumped into you while you stood still kept shoving and jabbing. They step round you.
+New: witnesses. A crime nobody sees costs you nothing. If someone sees it, they get their phone out and call it in, and the stars land when the call ends. Run into them or point a gun at them and they drop the phone. A cruiser that sees you still needs no call, and everybody hears an explosion.
+New: HD lighting. On a strong computer the game now uses its full renderer: soft contact shadows, reflections on wet roads, sharper shadows that reach further. Settings > Graphics turns it off.
+New: the real mountains. Every ridge from Cypress to Golden Ears and Mount Baker, from real elevation data, in the right place from any town, with the ski runs lit after dark.
+New: photo-scanned asphalt, brick, concrete, grass and roofs in the apps.
+New: street lamps light the road, and the people and cars under them. Windows glow in different colours, some dim, some bright.
+New: our own typeface, Seawall, in every menu, sign and page.
+New: the loading screen, the opening and the title are full-screen pictures shot in the game, with new tips.
+Better: about 2,600 downtown buildings that stood at a made-up 9 m now have the height the city measured, and garages are garage height.
+Better: haze stays at the far end of the view, so the streets are clear.
+Fix: streets drawn in short pieces, like Robson, had no trees and no street lamps.
+New: streets fill and empty with the clock. Rush hour is packed, 4 am is dead, and a strong computer gets nearly twice the people and cars. Nobody turns up out of thin air in front of you.
+New: the street has its own life. Every few minutes something happens near you: a fender bender, a traffic stop, a purse snatcher you can run down for $120, a fight over the bike lane, a busker with a crowd.
+New: the feed. People post about what you did, in the corner of the screen and on the pause menu.
+New, in beta: write your own missions. Pause > Your missions. One plain line per step ("drive to Canada Place in 2 minutes", "lose the cops"), using any street, corner, shop or landmark on the map. Copy one and send it to a friend.
 Fix: in the browser, arriving from another town when the list of towns fails to load no longer hits a script error while choosing where to start.
 Fix: a saved game with a cap or garage car colour that isn't a real colour now loads without it.
 New, in the Unreal build's source: shoot from the car in the first cop chase. Look back, left click, and six hits stop the cop car. Not in a packaged build yet.

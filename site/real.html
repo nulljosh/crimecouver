@@ -37,7 +37,7 @@ tiles.errorTarget = 8; tiles.setCamera(cam); tiles.setResolutionFromRenderer(cam
 scene.add(tiles.group);
 // Google caps how many sessions can open its city scan per day; if the scan never arrives, say so and go back to the game
 let scanUp = false; setTimeout(() => { if (scanUp) return; const d = document.createElement("div"); d.style.cssText = "position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#0c0d10e6;color:#f3f1ec;font:600 20px/1.5 -apple-system,Helvetica,sans-serif;text-align:center;padding:24px;z-index:9"; d.textContent = "Google's live scan of Vancouver is at its limit for today. It comes back after midnight. Taking you back to the game."; document.body.append(d); setTimeout(() => location.href = "play.html", 6000); }, 20000);
-tiles.addEventListener("load-tile-set", () => { scanUp = true;
+tiles.addEventListener("load-root-tileset", () => { scanUp = true;
   const a = tiles.getAttributions?.() || []; document.getElementById("credit").innerHTML = a.map(x => x.value || "").join(" ") || "Google, Cesium";
 });
 

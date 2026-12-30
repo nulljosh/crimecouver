@@ -249,6 +249,7 @@ func update_route() -> void:
 	if astar.get_point_count() == 0 or main.action == null: return
 	var here: Vector2 = main.action.here(); var goal := waypoint
 	if goal == Vector2.INF:
+		if not main.action.contact.is_empty(): goal = main.action.contact.at
 		for m in main.action.mission.get("markers", []):
 			if is_instance_valid(m): goal = Vector2(m.global_position.x, m.global_position.z)
 	if goal == Vector2.INF: return
@@ -351,6 +352,8 @@ func _draw() -> void:
 		if pts.size() > 1: draw_polyline(pts, Color("#ff4fd8"), 3.0 if not full else 4.0, true)
 	if waypoint != Vector2.INF: _dot(_to_screen(waypoint, here), Color("#ff4fd8"), 6.0)
 	# targets: mission markers yellow, thieves red, cops flashing red/blue
+	for c in A.cars: if is_instance_valid(c) and c != A.car and c.get_meta("mine", "") == main.who: _icon(_to_screen(Vector2(c.global_position.x, c.global_position.z), here), Color("#9fd0ff"), "V")   # your own car, where you left it
+	if not A.contact.is_empty(): _dot(_to_screen(A.contact.at, here), Color("#ffd23f"), 7.0)
 	for m in A.mission.get("markers", []):
 		if is_instance_valid(m): _dot(_to_screen(Vector2(m.global_position.x, m.global_position.z), here), Color("#ffd23f"), 7.0)
 	for t in A.mission.get("thieves", []):
@@ -363,7 +366,7 @@ func _draw() -> void:
 		for t in main.shops.threads:
 			if full or t.distance_to(here) < 600.0: _icon(_to_screen(t, here), Color("#c9a0ff"), "C")
 		for p in main.shops.parlours:  # barber, cafe (F, food) and pawn shop
-			if full or p.at.distance_to(here) < 600.0: _icon(_to_screen(p.at, here), Color(str(main.shops.LOOK[p.kind][3])), {"barber": "B", "cafe": "F", "pawn": "P"}[p.kind])
+			if full or p.at.distance_to(here) < 600.0: _icon(_to_screen(p.at, here), Color(str(main.shops.LOOK[p.kind][3])), {"barber": "B", "cafe": "F", "pawn": "P", "eds": "E"}[p.kind])
 		for st in main.shops.stores:
 			if full or st.at.distance_to(here) < 600.0: _icon(_to_screen(st.at, here), (Color("#ffd23f") if st.get("gas", false) else Color("#5fd35a")) if st.cool <= A.clock else Color("#6b7075"), "$")
 	for o in main.net.others.values():  # other players, teal
@@ -410,6 +413,11 @@ func _mission_card() -> void:
 		lines.append(["NO JOB RIGHT NOW", 26, Color.WHITE, ui.display])
 		if nxt != "": lines.append(["Next: %s" % String(A.MISSIONS[nxt].get("title", nxt)), 16, Color("#ffd23f"), ui.body])
 		else: lines.append(["Free roam. Set a waypoint and drive.", 15, Color(1, 1, 1, 0.75), ui.body])
+	lines.append(["", 8, Color.WHITE, ui.body])
+	var todo: String = A.objective()  # the job's steps live here, not across the street view
+	if todo != "": lines.append(["▸ " + (main.pad.prompt(todo) if main.pad else todo), 17, Color.WHITE, ui.body])
+	var queue: Array = A.MISSIONS.keys().filter(func(k): return A.MISSIONS[k].get("hero", "") == main.who and not k in A.done and k != A.mission.get("id", "")).slice(0, 3)
+	for k in queue: lines.append(["○  " + String(A.MISSIONS[k].get("title", k)).capitalize(), 14, Color(1, 1, 1, 0.7), ui.body])
 	lines.append(["", 8, Color.WHITE, ui.body])
 	lines.append([A.story_line(), 13, Color(1, 1, 1, 0.6), ui.body])
 	lines.append(["", 8, Color.WHITE, ui.body])

@@ -11,6 +11,10 @@ const WET_GRID := 250.0   # water polygons can be whole bays: a coarse grid keep
 const ROAD_W := {"trunk": 16.0, "primary": 14.0, "secondary": 12.0, "tertiary": 10.0, "residential": 8.0, "unclassified": 8.0,
 	"living_street": 6.0, "service": 4.5, "pedestrian": 5.0, "footway": 1.8}
 const FOOT := ["footway", "pedestrian"]
+const Store := preload("res://scripts/store.gd")
+const Gallery := preload("res://scripts/gallery.gd")
+var store: Node3D   # downtown only
+var downtown := false
 const HALLS := ["Waterfront Station"]   # buildings you can walk into: a shell with doorways and a furnished hall inside
 const FREEWAY := ["motorway", "motorway_link", "trunk_link"]
 const SIDEWALK := 2.4          # concrete each side of every drivable, non-service road
@@ -36,6 +40,7 @@ var _blocks := {}                   # Vector2i -> Array[PackedVector2Array]
 var _streets := {}                  # Vector2i -> Array[[Vector2, Vector2, String]]
 var _forest := {}                   # Vector2i (WET_GRID cell) -> forest polygons, for in_woods()
 var _wet := {}                      # Vector2i (GRID cell) -> water polygons touching it, for open_land()
+var _lot_grid := {}                 # Vector2i (WET_GRID cell) -> mapped parking lots, for on_lot()
 var _drive := {}                    # Vector2i -> Array[[Vector2, Vector2, float]], drivable centrelines and half width, sidewalk included
 var fwy_lights := []  # [spot, dir] every 80 m on a motorway's right shoulder, for props.highway()
 var fwy_signs := []   # [spot, dir] every 1.4 km of motorway, on the right shoulder: green signs to the next town
@@ -44,6 +49,8 @@ var big_kerb := []  # the same along primary, secondary and trunk roads: [kerb p
 var _road_pts: Array[Vector2] = []  # midpoints of named drivable roads, for spawns and parked cars
 var _wall_mat: ShaderMaterial
 var named: Array = []                 # [name, sign spot Vector2, outward Vector2, height, wall length]: towers 18 m+ with a name, and Brookswood's low landmarks
+var _stores := {}                   # Vector2i -> spots just inside the walls that carry a real store's sign (tools/places.py)
+var suburb := false                   # east of Burnaby: homes have a garage door and a driveway on the street side
 var brookswood := false               # this map is Brookswood: its schools, churches and halls wear their names
 var _flat_mat: ShaderMaterial
 var stats := {}
@@ -51,17 +58,24 @@ var stats := {}
 func clear() -> void:
 	for c in get_children(): c.queue_free()
 	_blds.clear(); _live.clear(); _feet.clear(); _todo.clear(); _at = Vector2i.MAX
-	_blocks.clear(); _wet.clear(); _forest.clear(); _streets.clear(); _road_pts.clear(); _open_grid.clear(); named.clear(); kerb_pts = PackedVector2Array(); _drive.clear(); stats.clear()
+	store = null
+	_blocks.clear(); _wet.clear(); _lot_grid.clear(); _forest.clear(); _streets.clear(); _road_pts.clear(); _open_grid.clear(); named.clear(); kerb_pts = PackedVector2Array(); _drive.clear(); stats.clear()
 
 func build(d: Dictionary) -> void:
+	var o: Array = d.get("origin", [0.0, 0.0]); downtown = absf(float(o[0]) - 49.2833) < 0.001 and absf(float(o[1]) + 123.1187) < 0.001
 	clear()
 	if d.has("origin"): origin = Vector2(d.origin[0], d.origin[1])
+	suburb = origin.y > -122.95 and not d.has("scale")
+	_stores.clear(); store_names.clear()
+	for p in d.get("pois", []):
+		if p.size() > 5: store_names.append([Vector2(p[0] - p[4] * 0.6, p[1] - p[5] * 0.6), String(p[3]).get_slice(" ", 0).to_lower()])
+		if p.size() > 5: var sk := _key(p[0], p[1], GRID); _stores[sk] = _stores.get(sk, []) + [Vector2(p[0] - p[4] * 0.6, p[1] - p[5] * 0.6)]
 	brookswood = origin.is_equal_approx(Vector2(49.0757, -122.6688)) and not d.has("scale")  # the half-scale corridor shares this origin
 	span = 10000.0
 	for r in d.get("roads", []):
 		if Slice.due(): await Slice.rest()
 		for q in r.p: span = maxf(span, maxf(absf(q[0]), absf(q[1])))
-	_wall_mat = ShaderMaterial.new(); _wall_mat.shader = load("res://scripts/building.gdshader")
+	_wall_mat = scanned("res://scripts/building.gdshader")
 	_flat_mat = paint()
 	_ground()
 	_mask(d)
@@ -77,11 +91,13 @@ func build(d: Dictionary) -> void:
 		_index(_poly(src), _wet)
 		if Slice.due(): await Slice.rest()
 	await _flats(d.get("parks", []), Color("#55804a"), Y_PARK, _lawn)
-	_street_mat = ShaderMaterial.new(); _street_mat.shader = load("res://scripts/street.gdshader")
+	_street_mat = scanned("res://scripts/street.gdshader")
+	for src in d.get("lots", []): _index(_poly(src), _lot_grid)
 	await _flats(d.get("lots", []), Color("#4b5056"), Y_LOT, _street_mat)   # no UVs: street.gdshader's bare asphalt
 	var t0 := Time.get_ticks_msec(); await _roads(d.get("roads", [])); stats.roads_ms = Time.get_ticks_msec() - t0
 	_port_mann(d.get("roads", []))
 	await _buildings(d.get("buildings", []))
+	await _stalls(d.get("lots", []))
 	print("city ", stats)
 
 func _key(x: float, z: float, size: float) -> Vector2i:
@@ -96,8 +112,8 @@ static func paint(tone := Color.WHITE, shy := 0.0) -> ShaderMaterial:
 
 func _ground() -> void:
 	var m := MeshInstance3D.new(); var p := PlaneMesh.new(); p.size = Vector2(1, 1) * maxf(20000.0, span * 2.0 + 4000.0)  # covers the whole map, corridor included
-	_land = ShaderMaterial.new(); _land.shader = load("res://scripts/ground.gdshader"); p.material = _land  # grass, not grey: fields, lawns and verges
-	_lawn = ShaderMaterial.new(); _lawn.shader = _land.shader  # parks: greener, and never paved
+	_land = scanned("res://scripts/ground.gdshader"); p.material = _land  # grass, not grey: fields, lawns and verges
+	_lawn = scanned("res://scripts/ground.gdshader")  # parks: greener, and never paved
 	_lawn.set_shader_parameter("lush", Vector3(0.247, 0.353, 0.204)); _lawn.set_shader_parameter("dry", Vector3(0.337, 0.400, 0.255))
 	m.mesh = p; m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(m)
 	var body := StaticBody3D.new(); var s := CollisionShape3D.new(); s.shape = WorldBoundaryShape3D.new(); body.add_child(s); add_child(body)
@@ -180,6 +196,45 @@ func _flats(polys: Array, col: Color, y: float, mat: Material = null) -> void:
 		_flat_mesh(chunks[k], col, mat)
 		if Slice.due(): await Slice.rest()
 
+## Parking stalls: rows either side of an aisle, squared to the lot's longest side, wherever a whole stall fits clear of the
+## buildings and the drive lanes. The lines are painted here; action.gd parks cars in `stalls` ([middle, way the nose points]).
+var stalls := {}   # Vector2i (GRID cells) -> Array
+func _stalls(lots: Array) -> void:
+	var v := PackedVector3Array(); var n := 0; const WIDE := 2.7; const LONG := 5.2; const AISLE := 6.4
+	for src in lots:
+		if Slice.due(): await Slice.rest()
+		var poly := _poly(src)
+		if poly.size() < 3: continue
+		var best := 0.0; var u := Vector2.RIGHT
+		for i in poly.size():
+			var e := poly[(i + 1) % poly.size()] - poly[i]
+			if e.length() > best: best = e.length(); u = e.normalized()
+		var w := u.orthogonal(); var u0 := INF; var u1 := -INF; var w0 := INF; var w1 := -INF
+		for p in poly: u0 = minf(u0, p.dot(u)); u1 = maxf(u1, p.dot(u)); w0 = minf(w0, p.dot(w)); w1 = maxf(w1, p.dot(w))
+		if u1 - u0 > 600.0 or w1 - w0 > 600.0: continue
+		var t := w0 + 0.6
+		while t + LONG < w1:
+			for side in 2:
+				var r := t + side * (LONG + AISLE); var s := u0 + 0.6; var open := false
+				if Slice.due(): await Slice.rest()
+				while s + WIDE < u1:
+					var c := u * (s + WIDE * 0.5) + w * (r + LONG * 0.5)
+					var ok := [c, u * s + w * r, u * (s + WIDE) + w * r, u * s + w * (r + LONG), u * (s + WIDE) + w * (r + LONG)].all(func(q: Vector2) -> bool: return Geometry2D.is_point_in_polygon(q, poly) and not blocked(q) and not in_road(q, 0.3))
+					if ok:
+						for x in ([s, s + WIDE] if not open else [s + WIDE]): _quad(v, u * (x - 0.05) + w * r, u * (x + 0.05) + w * r, u * (x + 0.05) + w * (r + LONG), u * (x - 0.05) + w * (r + LONG), Y_LOT + 0.012)
+						var k := _key(c.x, c.y, GRID)
+						if not stalls.has(k): stalls[k] = []
+						stalls[k].append([c, w if side == 0 else -w]); n += 1
+					open = ok; s += WIDE
+			t += 2.0 * LONG + AISLE + 0.4
+	stats.stalls = n
+	if not v.is_empty(): await _chunked(v, Color("#c9ccc8"))
+
+func stalls_near(p: Vector2, r: float) -> Array:
+	var out := []; var k := _key(p.x, p.y, GRID); var m := ceili(r / GRID)
+	for x in range(-m, m + 1): for z in range(-m, m + 1): for s in stalls.get(k + Vector2i(x, z), []): if (s[0] as Vector2).distance_to(p) < r: out.append(s)
+	return out
+
 func _flat_mesh(v: PackedVector3Array, col: Color, mat: Material = null) -> void:
 	if v.is_empty(): return
 	var n := PackedVector3Array(); n.resize(v.size()); n.fill(Vector3.UP)
@@ -253,8 +308,9 @@ func _roads(roads: Array) -> void:
 			if len < 0.1: continue
 			var dir := (b - a) / len; var nrm := dir.orthogonal()
 			if not foot and kind != "service":
-				for j in int(len / 16.0):
-					var c := a + dir * (j + 0.5) * 16.0; var clear := true
+				var along := fposmod(8.0 - dist, 16.0)  # every 16 m of the street, however short the pieces it's drawn in
+				while along < len:
+					var c := a + dir * along; var clear := true; along += 16.0
 					var ck := _key(c.x, c.y, 25.0)
 					for ox in [-1, 0, 1]:
 						for oy in [-1, 0, 1]:
@@ -283,7 +339,7 @@ func _roads(roads: Array) -> void:
 							if sw > hw: _bend(a, n0, nrm, hw, sw, dist, Y_WALK + 0.006 * h, 2.0, hw)
 				for c in _cells(a, b):
 					if not _drive.has(c): _drive[c] = []
-					_drive[c].append([a, b, sw])
+					_drive[c].append([a, b, sw, hw])
 				if fwy and not bridge and kind == "motorway":  # jersey barriers both sides, broken where ramps meet
 					for s2: float in [1.0, -1.0]: _barrier(deck, a, b, dir, nrm * s2, hw + 0.9, len, junc)
 					var t := 80.0 * ceilf(fwy_run / 80.0)
@@ -636,7 +692,7 @@ func _hall(poly: PackedVector2Array, h: float, title: String) -> void:
 	# signs: the name over the doors outside, the lines inside
 	var da := poly[door_i]; var db := poly[(door_i + 1) % n]; var dm := (da + db) * 0.5; var dout := (db - da).orthogonal().normalized()
 	if (dm - c).dot(dout) < 0.0: dout = -dout
-	var font: Font = load("res://assets/Anton.woff2")
+	var font: Font = load("res://assets/Seawall.ttf")
 	for sgn in [[title.to_upper(), dm + dout * 0.3, DOOR_H + 2.2, 120, atan2(dout.x, dout.y)], ["TRAINS  ·  BOATS  ·  BAD DECISIONS", dm - dout * 0.4, DOOR_H + 1.0, 64, atan2(-dout.x, -dout.y)]]:
 		var lb := Label3D.new(); lb.font = font; lb.text = sgn[0]; lb.font_size = sgn[3]; lb.pixel_size = 0.01; lb.modulate = Color("#1d2833") if sgn[3] == 120 else Color("#f6f2e8")
 		lb.outline_size = 0 if sgn[3] == 120 else 10; lb.position = Vector3(sgn[1].x, sgn[2], sgn[1].y); lb.rotation.y = sgn[4]; lb.double_sided = false; add_child(lb)
@@ -728,7 +784,7 @@ func _hip(poly: PackedVector2Array, fa: float, h: float, seed: float) -> Array:
 	var u0 := INF; var u1 := -INF; var v0 := INF; var v1 := -INF
 	for p in poly:
 		u0 = minf(u0, p.dot(u)); u1 = maxf(u1, p.dot(u)); v0 = minf(v0, p.dot(v)); v1 = maxf(v1, p.dot(v))
-	if fa < 0.8 * (u1 - u0) * (v1 - v0): return []
+	if fa < (0.6 if suburb else 0.8) * (u1 - u0) * (v1 - v0): return []  # in the suburbs an L-shaped home gets one too: the eaves over the notch make a porch
 	if v1 - v0 > u1 - u0:  # the longest wall is a gable end on a deep lot: run the ridge the long way
 		var tv := u; u = v; v = tv
 		var a0 := u0; var a1 := u1; u0 = v0; u1 = v1; v0 = a0; v1 = a1
@@ -787,10 +843,19 @@ func _buildings(list: Array) -> void:
 	for b in list:
 		if Slice.due(): await Slice.rest()
 		var poly := _poly(b.p)
-		if poly.size() < 3: continue
+		if poly.size() < 3 or (home_lot != Vector2.INF and Geometry2D.is_point_in_polygon(home_lot, poly)): continue
 		var h: float = max(float(b.get("h", 9.0)), 3.0)
 		var seed: float = b.rs if b.has("rs") else rng.randf()  # (a browser builds the streets round you first: tools/web_maps.gd writes down each building's draw, so it looks the same in both)
+		if suburb and h == 9.0 and not b.has("k"): h = 5.0 if brookswood or seed < 0.55 else 6.4  # nobody measured it, and out here that means one or two storeys
+		if suburb and h == 18.0 and b.get("k", "") in ["commercial", "office", "apartments"]: h = 10.0 if b.k == "apartments" else 6.0  # 18 m is tools/osm.py's guess for downtown: it put a seven-storey block by the Brookswood Starbucks
 		var pick: int = int(b.rp) if b.has("rp") else rng.randi()
+		if downtown and h < 20.0 and Geometry2D.is_point_in_polygon(Store.AT, poly):  # the Orchard Store takes this block's corner
+			var rest: Array = Geometry2D.clip_polygons(poly, PackedVector2Array(Store.LOT))
+			rest.sort_custom(func(p, q): return p.size() > q.size())
+			if not rest.is_empty():
+				store = Store.new(); add_child(store); store.build(self, h); poly = rest[0]
+		if downtown and String(b.get("n", "")).begins_with("Former Vancouver Law Courts"):
+			var g := Gallery.new(); add_child(g); g.build(self, poly); continue
 		if String(b.get("n", "")) in HALLS: _hall(poly, h, String(b.n)); continue  # walk-in landmarks get a hollow hall instead of a block
 		var area := 0.0
 		for i in poly.size(): area += poly[i].cross(poly[(i + 1) % poly.size()])
@@ -821,20 +886,26 @@ func _buildings(list: Array) -> void:
 			var ea := poly[bi]; var ec := poly[(bi + 1) % poly.size()]; var ee := ec - ea
 			var o2 := Vector2(ee.y, -ee.x).normalized() * (-1.0 if area > 0.0 else 1.0)
 			named.append([nm, (ea + ec) * 0.5 + o2 * 0.3, o2, h, bl])
-		elif nm != "" and brookswood and b.get("k", "") != "house": named.append(_street_sign(nm, poly, area, cx, h))
+		elif nm != "" and brookswood and b.get("k", "") != "house" and not _signed(nm, poly): named.append(_street_sign(nm, poly, area, cx, h))
 		for i in poly.size():
 			var a := poly[i]; var c := poly[(i + 1) % poly.size()]
 			var e := (c - a)
 			if e.length() < 0.05: continue
 			var out := Vector3(e.y, 0, -e.x).normalized() * (-1.0 if area > 0.0 else 1.0)
-			if h < 40.0 and e.length() > 4.0: fronts.append([a, c, out, h, seed])
+			if h < 40.0 and e.length() > 4.0 and not (downtown and store and Rect2(-1, 2, 20, 27).has_point((a + c) * 0.5)): fronts.append([a, c, out, h, seed])  # no awnings poking into the store
 		var fa: float = absf(area) * 0.5; var rf := []
-		if h < 12.0 and fa > 30.0 and fa < 450.0 and nm == "":  # houses wear a hipped roof, not a flat box (5.1: Brookswood read as boxes)
+		var strip := false
+		if not _stores.is_empty():
+			for ox in [-1, 0, 1]:
+				for oz in [-1, 0, 1]:
+					for q: Vector2 in _stores.get(_key(cx.x, cx.y, GRID) + Vector2i(ox, oz), []): strip = strip or Geometry2D.is_point_in_polygon(q, poly)
+		if strip: h = maxf(h, 5.0)  # room for a shopfront and a sign
+		if not strip and h < 12.0 and fa > 30.0 and fa < 450.0 and nm == "":  # houses wear a hipped roof, not a flat box (5.1: Brookswood read as boxes)
 			rf = _hip(poly, fa, h, seed)
 			if rf.size() > 0: stats.roofs = int(stats.get("roofs", 0)) + 1
 		var k := _key(cx.x, cx.y, CHUNK)
 		if not _blds.has(k): _blds[k] = []
-		_blds[k].append([poly, area, h, seed, pick, rf])
+		_blds[k].append([poly, area, h, seed, pick, rf, strip])
 		var r := 0.0
 		for p in poly: r = max(r, p.distance_to(cx))
 		for gx in range(floori((cx.x - r) / GRID), floori((cx.x + r) / GRID) + 1):
@@ -843,6 +914,13 @@ func _buildings(list: Array) -> void:
 				if not _blocks.has(g): _blocks[g] = []
 				_blocks[g].append(poly)
 	await _dressing(fronts)
+
+## True when a shop in this building already wears the same name ("Ed's In Brookswood" in "Ed's Market"): one sign is enough.
+func _signed(nm: String, poly: PackedVector2Array) -> bool:
+	for p in store_names: if p[1] == nm.get_slice(" ", 0).to_lower() and Geometry2D.is_point_in_polygon(p[0], poly): return true
+	return false
+var store_names := []
+var home_lot := Vector2.INF   # the building on this spot is left out: house.gd stands there
 
 ## Streaming: building meshes and their collision exist only within the view distance, so a bigger city costs no more to
 ## draw or to collide with. The look-ups above always cover the whole map.
@@ -888,10 +966,13 @@ func _raise(k: Vector2i) -> void:
 	if _live.has(k) or not _blds.has(k): return
 	var verts := PackedVector3Array(); var norms := PackedVector3Array(); var cols := PackedColorArray(); var uvs := PackedVector2Array(); var edges := PackedVector2Array()
 	var plant := [PackedVector3Array(), PackedVector3Array(), PackedVector2Array()]
+	var drives := []; var green := []
 	for b in _blds[k]:
 		var poly: PackedVector2Array = b[0]; var area: float = b[1]; var h: float = b[2]; var seed: float = b[3]; var pick: int = b[4]; var rf: Array = b[5]
-		var col: Color = (TOWER[pick % TOWER.size()] if h > 40.0 else (HOUSE[pick % HOUSE.size()] if h < 12.0 else PALETTE[pick % PALETTE.size()]))
-		var n0 := verts.size()
+		var col: Color = (TOWER[pick % TOWER.size()] if h > 40.0 else ((HOUSE[pick % HOUSE.size()] as Color).lightened(0.16 if suburb else 0.0) if h < 12.0 else PALETTE[pick % PALETTE.size()]))
+		var n0 := verts.size(); var fr := _front(poly, area) if suburb and not rf.is_empty() else []
+		if not rf.is_empty(): col.a = 0.5  # a home (building.gdshader)
+		elif b.size() > 6 and b[6]: col.a = 0.85  # real stores
 		for i in poly.size():
 			var a := poly[i]; var c := poly[(i + 1) % poly.size()]
 			var e := (c - a)
@@ -907,7 +988,7 @@ func _raise(k: Vector2i) -> void:
 			var cs := 1.0 if (a - pv).cross(e) * area < 0.0 else 0.0
 			var ce := 1.0 if e.cross(pn - c) * area < 0.0 else 0.0
 			var el := minf(e.length(), 999.0); var ed := e / e.length()
-			for j in range(m, verts.size()): edges.append(Vector2(Vector2(verts[j].x - a.x, verts[j].z - a.y).dot(ed), el + 1000.0 * cs + 2000.0 * ce))
+			for j in range(m, verts.size()): edges.append(Vector2(Vector2(verts[j].x - a.x, verts[j].z - a.y).dot(ed), el + 1000.0 * cs + 2000.0 * ce + (4000.0 if not fr.is_empty() and fr[0] == i else 0.0)))
 		var t := _tris(poly); var pp: PackedVector2Array = t[0]; var idx: PackedInt32Array = t[1]
 		var m2 := verts.size(); var ry := h - 0.7 if rf.is_empty() and h >= 9.0 else h  # the walls stand up past a flat roof: a parapet for no extra triangles
 		for i in range(0, idx.size(), 3):
@@ -918,9 +999,17 @@ func _raise(k: Vector2i) -> void:
 		for j in range(0, rf.size(), 4):
 			_tri(verts, rf[j], rf[j + 1], rf[j + 2], rf[j + 3])
 			for q in 3: norms.append(rf[j + 3]); edges.append(Vector2(-1.0, 0.0))
+		if fr.size() > 2: drives.append([fr[1], fr[2]])
+		if not fr.is_empty(): _yard(green, poly, area, fr, int(seed * 9973.0))
 		for j in range(m3, verts.size()): cols.append(ROOF[pick % ROOF.size()]); uvs.append(Vector2(seed, h))
 		if rf.is_empty() and h >= 9.0 and absf(area) > 300.0: _plant(plant, poly, absf(area) * 0.5, ry, h, seed)
-	var solid := verts.duplicate()  # collision: the walls and roofs, not what stands on them
+	var solid := verts.duplicate()
+	for q: Array in drives:  # driveways lie on the lawn: drawn, never collided with
+		var g0: Vector2 = q[0]; var g1: Vector2 = q[1]; var sd: Vector2 = (g1 - g0).normalized().orthogonal() * 2.5
+		_tri(verts, Vector3(g0.x - sd.x, 0.055, g0.y - sd.y), Vector3(g0.x + sd.x, 0.055, g0.y + sd.y), Vector3(g1.x + sd.x, 0.055, g1.y + sd.y), Vector3.UP)
+		_tri(verts, Vector3(g0.x - sd.x, 0.055, g0.y - sd.y), Vector3(g1.x + sd.x, 0.055, g1.y + sd.y), Vector3(g1.x - sd.x, 0.055, g1.y - sd.y), Vector3.UP)
+		for j in 6: norms.append(Vector3.UP); edges.append(Vector2(-1.0, 0.0)); cols.append(Color(1, 1, 1, 0.5)); uvs.append(Vector2(0.5, 5.0))
+	# collision: the walls and roofs, not what stands on them
 	if not plant.is_empty():
 		verts.append_array(plant[0]); norms.append_array(plant[1]); uvs.append_array(plant[2])
 		for j in plant[0].size(): cols.append(Color.WHITE); edges.append(Vector2(-1.0, 0.0))
@@ -930,6 +1019,55 @@ func _raise(k: Vector2i) -> void:
 	var body := StaticBody3D.new(); var shell := CollisionShape3D.new(); var shape := ConcavePolygonShape3D.new()
 	shape.backface_collision = true; shape.set_faces(solid); shell.shape = shape; body.add_child(shell); add_child(body)  # roofs collide too: the camera arm can't drop through one into the rooms
 	_live[k] = [mi, body]
+	if not green.is_empty():
+		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = _shrub; mm.instance_count = green.size()
+		for i in green.size(): mm.set_instance_transform(i, green[i])
+		var gi := MultiMeshInstance3D.new(); gi.multimesh = mm; gi.visibility_range_end = 260.0; gi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(gi); _live[k].append(gi)
+
+## A home's street side: [wall index], plus the driveway's two ends when the wall is wide enough for a garage.
+func _front(poly: PackedVector2Array, area: float) -> Array:
+	var c := Vector2.ZERO
+	for p in poly: c += p
+	c /= poly.size()
+	var ck := _key(c.x, c.y, GRID); var bd := 45.0; var to := Vector2.INF; var hw := 4.0
+	for ox in [-1, 0, 1]:
+		for oz in [-1, 0, 1]:
+			for s in _drive.get(ck + Vector2i(ox, oz), []):
+				var q := Geometry2D.get_closest_point_to_segment(c, s[0], s[1]); var d := c.distance_to(q)
+				if d < bd: bd = d; to = q; hw = s[3]
+	if to == Vector2.INF: return []
+	var dir := (to - c).normalized(); var best := -1; var score := 0.0
+	for i in poly.size():
+		var e := poly[(i + 1) % poly.size()] - poly[i]; var l := e.length()
+		if l < 4.0: continue
+		var o := Vector2(e.y, -e.x) / l * (-1.0 if area > 0.0 else 1.0); var sc := o.dot(dir) * (minf(l, 12.0) + 6.0)
+		if o.dot(dir) > 0.5 and sc > score: score = sc; best = i
+	if best < 0: return []
+	var a := poly[best]; var w := poly[(best + 1) % poly.size()] - a
+	if w.length() < 9.0: return [best]
+	var g := a + w.normalized() * 3.1; var out := Vector2(w.y, -w.x).normalized() * (-1.0 if area > 0.0 else 1.0)
+	var run := (to - g).dot(out) - hw
+	if run < 2.0 or run > 32.0 or blocked(g + out * run * 0.5) or blocked(g + out * (run - 0.5)): return [best]
+	return [best, g, g + out * run]
+
+## A home's front yard: shrubs under the front windows, and at about half the homes a cedar hedge down the lot line to the street.
+var _shrub: ArrayMesh
+func _yard(out: Array, poly: PackedVector2Array, area: float, fr: Array, seed: int) -> void:
+	if _shrub == null: _shrub = preload("res://scripts/trees.gd").bush()
+	var a := poly[fr[0]]; var w := poly[(int(fr[0]) + 1) % poly.size()] - a; var l := w.length(); var u := w / l
+	var o := Vector2(w.y, -w.x) / l * (-1.0 if area > 0.0 else 1.0); var yaw := -atan2(u.y, u.x)
+	var put := func(p: Vector2, turn: float, wide: float, tall: float) -> void:
+		if blocked(p) or in_road(p, 1.2): return
+		out.append(Transform3D(Basis(Vector3.UP, turn) * Basis.from_scale(Vector3(wide, tall, wide)), Vector3(p.x, -0.42 * tall, p.y)))   # the mesh is a planter's shrub: it starts 0.42 m up
+	var s := 6.6 if fr.size() > 2 else 1.0   # past the driveway
+	while s < l - 0.7:
+		var h := absi(hash(Vector2i(seed, int(s * 10.0))))
+		if h % 5 > 1: put.call(a + u * s + o * 0.75, yaw, 0.8 + (h % 40) / 100.0, 0.7 + (h % 50) / 80.0)
+		s += 1.35
+	if seed % 2 == 0 or fr.size() < 3: return
+	var run: float = (fr[2] - fr[1]).length() - 1.5; var tall := 2.0 + (absi(seed) % 60) / 60.0; var d := 0.5
+	while d < run:
+		put.call(a + u * (l + 1.6) + o * d, yaw + PI * 0.5, 1.15, tall); d += 1.05
 
 ## What stands on a flat roof: a recessed crown on towers, a lift housing in the middle, and air handlers on big roofs.
 ## building.gdshader draws anything with roof height -1 as grey louvres.
@@ -1065,7 +1203,17 @@ func _dressing(fronts: Array) -> void:
 		var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.visibility_range_end = 280.0; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(mi); balconies += bal[k].size()
 	print("city ", awnings, " awnings, ", balconies, " balconies")
 
+## A material on one of our shaders with the photo scans laid in (scan.gdshaderinc). The browser build doesn't carry them.
+func scanned(shader: String) -> ShaderMaterial:
+	var m := ShaderMaterial.new(); m.shader = load(shader); _scan_mats.append(m)
+	if ResourceLoader.exists("res://assets/scan_tint.jpg"):
+		m.set_shader_parameter("scan_tint", load("res://assets/scan_tint.jpg")); m.set_shader_parameter("scan_bump", load("res://assets/scan_bump.jpg"))
+		m.set_shader_parameter("scans", 1.0 if _view > 1000.0 else 0.0)
+	return m
+var _scan_mats: Array[ShaderMaterial] = []
+
 func set_view(d: float) -> void:
+	for m in _scan_mats: if m.get_shader_parameter("scan_tint"): m.set_shader_parameter("scans", 1.0 if d > 1000.0 else 0.0)
 	_view = d; _at = Vector2i.MAX  # stream() works out again what is in reach
 	for m: ShaderMaterial in [_wall_mat, _street_mat]:  # the low preset and phones see 1 km or less: the finest detail drops out with it
 		if m: m.set_shader_parameter("fine", 1.0 if d > 1000.0 else 0.0)
@@ -1085,6 +1233,12 @@ func _index(poly: PackedVector2Array, grid: Dictionary, cell := WET_GRID) -> voi
 
 func in_woods(p: Vector2) -> bool:
 	for poly in _forest.get(_key(p.x, p.y, WET_GRID), []):
+		if Geometry2D.is_point_in_polygon(p, poly): return true
+	return false
+
+## Somebody's parking lot (nothing of ours gets built in the middle of one).
+func on_lot(p: Vector2) -> bool:
+	for poly in _lot_grid.get(_key(p.x, p.y, WET_GRID), []):
 		if Geometry2D.is_point_in_polygon(p, poly): return true
 	return false
 
@@ -1111,6 +1265,25 @@ func road_dist(p: Vector2, cap := 50.0) -> float:
 			for s in _drive.get(c + Vector2i(ox, oz), []):
 				bd = minf(bd, p.distance_to(Geometry2D.get_closest_point_to_segment(p, s[0], s[1])))
 	return bd
+
+## Half the asphalt's width on the road nearest p (4 m when there's none close).
+func half_width(p: Vector2) -> float:
+	var c := _key(p.x, p.y, GRID); var bd := 30.0; var hw := 4.0
+	for ox in [-1, 0, 1]:
+		for oz in [-1, 0, 1]:
+			for s in _drive.get(c + Vector2i(ox, oz), []):
+				var d := p.distance_to(Geometry2D.get_closest_point_to_segment(p, s[0], s[1]))
+				if d < bd: bd = d; hw = s[3]
+	return hw
+
+## Is p on the asphalt of any road or alley? A sidewalk spot of one street can lie in the middle of the next.
+func in_road(p: Vector2, clear := 0.4) -> bool:
+	var c := _key(p.x, p.y, GRID)
+	for ox in [-1, 0, 1]:
+		for oz in [-1, 0, 1]:
+			for s in _drive.get(c + Vector2i(ox, oz), []):
+				if p.distance_squared_to(Geometry2D.get_closest_point_to_segment(p, s[0], s[1])) < (s[3] + clear) * (s[3] + clear): return true
+	return false
 
 ## Somewhere a tree could grow: not in a building, not in water, clear of the road and its sidewalk.
 func open_land(p: Vector2, clear := 9.0) -> bool:

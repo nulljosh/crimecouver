@@ -1,4 +1,5 @@
 extends Node3D
+const Driver := preload("res://scripts/driver.gd")
 ## Car damage and bullet impacts, owned by action.gd.
 ## Every car has 100 hp (node meta "hp"). Crashes and rounds dent the body where they land (the mesh is copied per car
 ## and its vertices pushed in), scuff the paint, then smoke under 55, burn under 25 and blow up a few seconds later.
@@ -9,15 +10,18 @@ var action: Node3D
 var loose: Array = []      # {node, v: Vector2, spin}
 var burning: Array = []    # car nodes on fire
 var holes: Array = []      # bullet hole quads, oldest first
-var debris: Array = []     # panels knocked off: {node, v: Vector3, spin: Vector3, floor, rest}; the last 30 stay on the road
-var panels := 0            # panels knocked off so far (QA)
+var chained := 0           # knocked cars that hit another car (QA)
 var casings := 0           # brass thrown so far (QA)
 var crash_snd: AudioStreamPlayer3D
 var boom_snd: AudioStreamPlayer3D
 var tink_snd: AudioStreamPlayer3D
+var wall_snd: AudioStreamPlayer3D
+var body_snd: AudioStreamPlayer3D
+var ricochet_snd: AudioStreamPlayer3D
 
 func _ready() -> void:
 	crash_snd = _snd("crash", 16.0, 0.0); boom_snd = _snd("boom", 30.0, 3.0); tink_snd = _snd("tink", 8.0, -6.0)
+	wall_snd = _snd("hit_wall", 8.0, -4.0); body_snd = _snd("hit_body", 6.0, -2.0); ricochet_snd = _snd("ricochet", 9.0, -8.0)
 	crash_snd.max_polyphony = 3; tink_snd.max_polyphony = 4
 
 func _snd(name: String, unit: float, db: float) -> AudioStreamPlayer3D:
@@ -34,6 +38,7 @@ func wrecked(n: Node3D) -> bool: return n != null and n.get_meta("wreck", false)
 func half(n: Node3D) -> Vector3:
 	match String(n.get_meta("kind", "sedan")):
 		"van": return Vector3(1.05, 1.15, 2.8)
+		"truck": return Vector3(1.0, 0.95, 2.75)
 		"boat": return Vector3(1.2, 0.9, 3.4)
 		"taxi": return Vector3(0.95, 0.8, 2.3)
 	return Vector3(1.0, 0.8, 2.3)
@@ -70,38 +75,6 @@ func hit(n: Node3D, at: Vector3, push: Vector3, dmg: float) -> void:
 	if left < 25.0 and not n in burning:
 		burning.append(n); n.set_meta("fuse", FUSE); n.set_meta("fire", _fire(n))
 	if left <= 0.0 and n in burning: n.set_meta("fuse", minf(float(n.get_meta("fuse", FUSE)), 0.6))
-	if dmg >= 8.0 and left < 70.0: _panel_off(n, "bumper", at, push)  # a hard hit: the bumper goes first, then the bonnet
-	if dmg >= 8.0 and left < 40.0: _panel_off(n, "hood", at, push)
-
-## A panel comes off: a slab in the car's paint flies from the hit end, tumbles, bounces and lies on the road.
-func _panel_off(n: Node3D, what: String, at: Vector3, push: Vector3) -> void:
-	if n.get_meta("lost_" + what, false): return
-	n.set_meta("lost_" + what, true); panels += 1
-	var e := half(n); var fw := -n.global_basis.z; var end := 1.0 if (at - n.global_position).dot(fw) >= 0.0 else -1.0
-	var size := Vector3(e.x * 1.9, 0.26, 0.2) if what == "bumper" else Vector3(e.x * 1.7, 0.05, e.z * 0.55)
-	var mi := MeshInstance3D.new(); var bm := BoxMesh.new(); bm.size = size; mi.mesh = bm
-	var m := StandardMaterial3D.new(); m.albedo_color = _paint_of(n); m.metallic = 0.45; m.roughness = 0.4; bm.material = m
-	add_child(mi); mi.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
-	mi.global_position = n.global_position + fw * end * e.z * (0.95 if what == "bumper" else 0.45) + Vector3(0, 0.5 if what == "bumper" else 1.0, 0)
-	mi.rotation.y = n.rotation.y
-	var away: Vector3 = fw * end  # out of the end that was hit
-	debris.append({"node": mi, "v": away * 3.5 + Vector3(randf_range(-1.5, 1.5), 4.0 + randf() * 2.0, randf_range(-1.5, 1.5)),
-		"spin": Vector3(randf_range(-6, 6), randf_range(-4, 4), randf_range(-6, 6)), "floor": n.global_position.y + size.y * 0.5, "rest": false})
-	while debris.size() > 30:
-		var old: Dictionary = debris.pop_front()
-		if is_instance_valid(old.node): old.node.queue_free()
-
-func _paint_of(n: Node3D) -> Color:
-	if str(n.get_meta("paint", "")) != "": return Color(str(n.get_meta("paint")))
-	match str(n.get_meta("kind", "sedan")):  # the textured bodies keep a white albedo: their colour is in the texture
-		"taxi": return Color("#f0b81c")
-		"van": return Color("#e9eaec")
-	for mi in n.find_children("*", "MeshInstance3D", true, false):
-		if mi.mesh == null or mi.mesh.get_surface_count() == 0: continue
-		var m = mi.get_surface_override_material(0)
-		if m == null: m = mi.mesh.surface_get_material(0)
-		if m is StandardMaterial3D: return (m as StandardMaterial3D).albedo_color
-	return Color(0.55, 0.56, 0.6)
 
 ## A spent case flies out to the right of the gun, spinning brass, and drops.
 var _case_mesh: BoxMesh
@@ -119,7 +92,7 @@ func eject(at: Vector3, right: Vector3) -> void:
 ## Push the body's vertices in around a point. Each car gets its own copy of the mesh on its first dent.
 func dent(n: Node3D, at: Vector3, push: Vector3, depth: float) -> float:
 	var moved := 0.0
-	for node in n.find_children("*", "MeshInstance3D", true, false):
+	for node in Driver.bodywork(n):
 		var m := node as MeshInstance3D
 		if m.mesh == null or not m.mesh is ArrayMesh: continue
 		if not m.has_meta("own"): m.set_meta("orig", m.mesh); m.mesh = m.mesh.duplicate(); m.set_meta("own", true)  # orig: the respray puts it back
@@ -146,7 +119,7 @@ func dent(n: Node3D, at: Vector3, push: Vector3, depth: float) -> float:
 
 ## Paint goes duller and darker with damage; a wreck is charred black.
 func _scuff(n: Node3D, wear: float) -> void:
-	for node in n.find_children("*", "MeshInstance3D", true, false):
+	for node in Driver.bodywork(n):
 		var m := node as MeshInstance3D
 		for s in m.mesh.get_surface_count():
 			var base = m.get_meta("paint_%d" % s) if m.has_meta("paint_%d" % s) else null
@@ -231,6 +204,29 @@ func shove(n: Node3D, v: Vector2) -> void:
 		if l.node == n: l.v += v; l.spin += randf_range(-1.0, 1.0) * v.length() * 0.08; return
 	loose.append({"node": n, "v": v, "spin": randf_range(-1.0, 1.0) * v.length() * 0.08})
 
+const MASS := {"van": 2.1, "truck": 2.3, "cruiser": 1.9, "taxi": 1.6, "boat": 1.8}   # tonnes; a sedan is 1.5
+func mass(n: Node3D) -> float: return MASS.get(String(n.get_meta("kind", "sedan")), 1.5)
+
+## Two cars meet at a point on the road, a moving at va and b at vb. The blow goes through where they touch, so a clip on the
+## corner spins a car and a square hit shoves it. b is sent sliding; a's new velocity and spin come back for the driver.
+func collide(a: Node3D, va: Vector2, b: Node3D, vb: Vector2, at: Vector2) -> Dictionary:
+	var pa := Vector2(a.global_position.x, a.global_position.z); var pb := Vector2(b.global_position.x, b.global_position.z)
+	var f := Vector2(-sin(b.rotation.y), -cos(b.rotation.y)); var s := f.orthogonal(); var h := half(b); var r := at - pb
+	var n: Vector2 = f * signf(r.dot(f)) if absf(r.dot(f)) / h.z > absf(r.dot(s)) / h.x else s * signf(r.dot(s))   # the side of b that was hit
+	n = -n
+	if n.dot(pb - pa) < 0.0: n = (pb - pa).normalized()
+	r = Vector2(clampf(r.dot(f), -h.z, h.z), clampf(r.dot(s), -h.x, h.x)); r = f * r.x + s * r.y
+	var ra := at - pa; var ma := mass(a); var mb := mass(b); var ia := ma * 1.9; var ib := mb * 1.9   # a car's turning weight, for its length
+	var closing := (va - vb).dot(n)
+	if closing <= 0.0: return {"v": va, "spin": 0.0}
+	var j := 1.15 * closing / (1.0 / ma + 1.0 / mb + pow(ra.cross(n), 2.0) / ia + pow(r.cross(n), 2.0) / ib)
+	var t := n.orthogonal(); var rub := clampf((va - vb).dot(t) / (1.0 / ma + 1.0 / mb), -0.35 * j, 0.35 * j); var push := n * j + t * rub
+	var known = null
+	for l in loose: if l.node == b: known = l
+	if known == null: known = {"node": b, "v": vb, "spin": 0.0}; loose.append(known); b.set_meta("tow", true)
+	known.v += push / mb; known.spin = clampf(known.spin - r.cross(push) / ib, -5.0, 5.0); known.rock = clampf(j / mb * 0.016, 0.0, 0.16); known.t = 0.0
+	return {"v": va - push / ma, "spin": clampf(ra.cross(push) / ia, -2.2, 2.2)}
+
 ## A round lands: on a car (ping, sparks, 8 damage), a pedestrian (a red puff) or the world (dust and a hole).
 func impact(at: Vector3, normal: Vector3, what: String, n: Node3D = null) -> void:
 	match what:
@@ -238,8 +234,12 @@ func impact(at: Vector3, normal: Vector3, what: String, n: Node3D = null) -> voi
 			tink_snd.global_position = at; tink_snd.pitch_scale = randf_range(0.85, 1.2); tink_snd.play()
 			burst(at, Color(1.0, 0.85, 0.5), 8, 5.0, 0.25, 0.06)
 			hit(n, at, -normal, 8.0)
-		"ped": burst(at, Color(0.45, 0.04, 0.05, 0.9), 10, 2.5, 0.45, 0.09)
+		"ped":
+			body_snd.global_position = at; body_snd.pitch_scale = randf_range(0.9, 1.1); body_snd.play()
+			burst(at, Color(0.45, 0.04, 0.05, 0.9), 10, 2.5, 0.45, 0.09)
 		_:
+			var s := ricochet_snd if randf() < 0.18 else wall_snd  # now and then one sings off
+			s.global_position = at; s.pitch_scale = randf_range(0.85, 1.15); s.play()
 			burst(at + normal * 0.05, Color(0.7, 0.68, 0.64, 0.8), 9, 2.5, 0.6, 0.12, 4.0)
 			_hole(at, normal)
 
@@ -289,24 +289,23 @@ func tick(dt: float) -> void:
 			if l.v.length() > 6.0: crunch(n.global_position + Vector3(l.v.normalized().x * 2.2, 0.8, l.v.normalized().y * 2.2), l.v.length()); hit(n, n.global_position + Vector3(0, 0.8, 0), Vector3(-l.v.x, 0, -l.v.y), l.v.length() * 2.0)
 			l.v = -l.v * 0.2; nxt = p
 		n.global_position = Vector3(nxt.x, n.global_position.y, nxt.y); n.rotation.y += l.spin * dt
-		l.v = l.v.move_toward(Vector2.ZERO, 7.5 * dt); l.spin = move_toward(l.spin, 0.0, 2.5 * dt)
-		if l.v.length() < 0.05 and absf(l.spin) < 0.05: loose.erase(l)
-	for b in debris:
-		if b.rest or not is_instance_valid(b.node): continue
-		var n: Node3D = b.node; var v: Vector3 = b.v; v.y -= 9.8 * dt
-		if action.city.blocked(Vector2(n.global_position.x + v.x * dt, n.global_position.z + v.z * dt)): v.x *= -0.3; v.z *= -0.3  # off a wall, not through it
-		n.global_position += v * dt; n.rotation += b.spin * dt
-		if n.global_position.y <= b.floor:
-			n.global_position.y = b.floor
-			if absf(v.y) < 1.5: b.rest = true; n.rotation.x = 0.0; n.rotation.z = 0.0  # flat on the tarmac
-			else: v = Vector3(v.x * 0.5, -v.y * 0.3, v.z * 0.5); b.spin = b.spin * 0.5
-		b.v = v
+		var lf := Vector2(-sin(n.rotation.y), -cos(n.rotation.y)); var on: Vector2 = lf * (l.v as Vector2).dot(lf); var off: Vector2 = l.v - on
+		l.v = on.move_toward(Vector2.ZERO, 4.5 * dt) + off.move_toward(Vector2.ZERO, 8.5 * dt); l.spin = move_toward(l.spin, 0.0, 3.2 * dt)   # tyres roll on, but grip sideways
+		if l.has("rock") and n.get_child_count() > 0 and n.get_child(0) is Node3D:   # it rocks on its springs
+			var shell: Node3D = n.get_child(0); l.t += dt
+			if not n.has_meta("level"): n.set_meta("level", shell.rotation)
+			shell.rotation = n.get_meta("level") + Vector3(0, 0, l.rock * sin(l.t * 11.0) * exp(-l.t * 3.0))
+			if l.t > 1.6: shell.rotation = n.get_meta("level"); l.erase("rock")
+		if l.v.length() > 2.5 and loose.size() < 7:   # and into the next one along
+			for c: Node3D in action.cars:
+				if c == n or c == action.car or loose.any(func(o: Dictionary) -> bool: return is_instance_valid(o.node) and o.node == c): continue
+				var cp := Vector2(c.global_position.x, c.global_position.z)
+				if cp.distance_to(nxt) > 3.4 or (cp - nxt).dot(l.v) <= 0.0: continue
+				var k := collide(n, l.v, c, Vector2.ZERO, (cp + nxt) * 0.5); crunch(Vector3((cp.x + nxt.x) * 0.5, 0.8, (cp.y + nxt.y) * 0.5), l.v.length()); hit(c, c.global_position + Vector3(0, 0.8, 0), Vector3(l.v.x, 0, l.v.y).normalized(), l.v.length()); l.v = k.v; l.spin += k.spin; chained += 1; break
+		if l.v.length() < 0.05 and absf(l.spin) < 0.05 and not l.has("rock"): loose.erase(l)
 
 func clear() -> void:
 	loose.clear(); burning.clear()
-	for b in debris:
-		if is_instance_valid(b.node): b.node.queue_free()
-	debris.clear()
 	for h in holes:
 		if is_instance_valid(h): h.queue_free()
 	holes.clear()

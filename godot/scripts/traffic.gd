@@ -3,7 +3,7 @@ extends Node3D
 ## through buildings), wander at junctions, queue behind the car ahead, stop and honk for you, U-turn when the way
 ## stays blocked, and give up their car when you pull the driver out (E). action.gd owns this node and calls tick().
 
-const MAX := 14
+const MAX := 14            # in the middle of the day on an ordinary computer: times action.busy()
 const LANE := 1.25           # metres right of the centreline: clear of the oncoming lane and of cars parked at 3.2 m
 const NEAR := 230.0          # cars further than this from the hero are removed
 const LONG := 4.4            # bumper to bumper, for the overlap test (the sedan is 4.56 m long, 1.96 m wide)
@@ -67,11 +67,12 @@ func spawn(at_id: int) -> Dictionary:
 	for mi in (m.find_children("*", "MeshInstance3D", true, false) if kind == "sedan" else []):
 		for i in mi.mesh.get_surface_count():
 			var bm = mi.mesh.surface_get_material(i)
-			if bm is StandardMaterial3D: bm = bm.duplicate(); bm.albedo_color = tint; mi.set_surface_override_material(i, bm)
+			if bm is StandardMaterial3D and not bm.resource_name in ["glass", "glass_clear", "cabin", "seat"]: bm = bm.duplicate(); bm.albedo_color = tint; mi.set_surface_override_material(i, bm)
 	var c := {"node": n, "a": at_id, "b": b, "c": -1, "t": 0.0, "v": 0.0, "cruise": randf_range(9.0, 13.0), "h": 0.0, "wait": -9.0, "blocked_t": 0.0, "honk_t": 0.0, "moved": 0.0}
 	c.c = _next(c.a, c.b)
 	var p := rail(c); var d := _dir(c)
 	c.h = atan2(-d.x, -d.y); n.global_position = Vector3(p.x, 0.0, p.y); n.rotation.y = c.h; action.smooth(n)
+	action.put_driver(n, randi() % action.PEDS.size())
 	cars.append(c)
 	return c
 
@@ -79,7 +80,8 @@ func spawn(at_id: int) -> Dictionary:
 func populate(p: Vector2, n: int) -> void:
 	var ids: PackedInt32Array = action.main.map.points_near(p, 170.0)
 	var tries := 0
-	while n > 0 and cars.size() < MAX and tries < 40 and ids.size() > 0:
+	var most := int(MAX * action.busy())
+	while n > 0 and cars.size() < most and tries < 40 and ids.size() > 0:
 		tries += 1
 		var id := ids[randi() % ids.size()]; var q := _pos(id)
 		if q.distance_to(p) < 70.0: continue
@@ -273,7 +275,7 @@ func hits(from: Vector2, p: Vector2, h: float) -> bool:
 		if along < lim_a and side < 1.9:
 			if c.get("flee", false): c.v *= 0.6; last = c; return true  # rammed while running: it loses speed, keeps going
 			if c.wait < -2.0: c.wait = 2.0  # one 2 s stop per bump, not a fresh one every frame you lean on it
-			c.v = minf(c.v, 1.0); _honk(c); last = c
+			c.was = maxf(c.v, c.get("was", 0.0) * 0.8); c.v = minf(c.v, 1.0); _honk(c); last = c
 			return true
 	return false
 
@@ -290,7 +292,7 @@ var last_ped = null  # the driver take() pulled out
 func take(c: Dictionary, role := "") -> Node3D:
 	cars.erase(c)
 	c.node.set_meta("tow", true)  # out of traffic for good: if it ends up stopped in a lane, action._populate tows it
-	var n: Node3D = c.node; var f := Vector2(-sin(c.h), -cos(c.h)); var side := _right(f) * -2.2  # driver's door, the left side
+	var n: Node3D = c.node; action.Driver.unseat(n); var f := Vector2(-sin(c.h), -cos(c.h)); var side := _right(f) * -2.2  # driver's door, the left side
 	var at := Vector2(n.global_position.x, n.global_position.z) + side
 	var ped: Dictionary = action.add_ped(at, role); last_ped = ped
 	ped.dir = (side + f * 0.5).normalized(); ped.speed = 4.5

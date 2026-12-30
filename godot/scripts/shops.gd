@@ -1,4 +1,5 @@
 extends Node3D
+const Driver := preload("res://scripts/driver.gd")
 ## Money and shops (4.0). Every town map has a gun store and a respray, and bodies drop a little cash.
 ## The gun store (a made-up chain) stands where the map has a real one, else a pawn shop, else a shopfront near the middle of town;
 ## its door ring sits on the sidewalk in front. Stand in the ring on foot and the counter opens: 1 to 6 buy,
@@ -75,9 +76,16 @@ const LOOK := {  # name, walls, floor, sign (and map icon) colour, the clerk (ac
 	"barber": ["SHORT BACK AND TIDES", "#cfe3e6", "#2c2f36", "#ff6b6b", 5],
 	"cafe": ["RAIN CHECK COFFEE", "#7a5a43", "#8f6d4c", "#ffb37a", 1],
 	"pawn": ["SECOND CHANCE PAWN", "#6f6a3f", "#4a4038", "#e0c14a", 3],
+	"eds": ["ED'S MARKET", "#5b4a6e", "#6b5a45", "#ffb02e", 4],
+	"store": ["OPEN LATE", "#dfe4e6", "#b9bdc0", "#5fd35a", 0],
 }
 const CUTS := [["Pink mohawk", "mohawk", 40], ["Afro", "afro", 60], ["Bowl cut", "bowl", 25], ["Top knot", "knot", 35], ["Your own hair back", "", 0]]  # name, player.HAIR key, price
 const CAFE := [["Drip coffee", 15, 4], ["Nanaimo bar", 30, 6], ["Breakfast sandwich", 60, 11]]  # name, health, price; all of them fill stamina
+## Ed's in Brookswood: snacks up front, glass at the back, and a man who will not let you leave without a bong.
+const EDS := [["Beef jerky, sell by 2019", 8, 6], ["Starter bong", 15, 40], ["The Professor, three feet tall", 25, 120], ["The Gorilla, needs two people", 40, 260]]
+const PITCH := ["You look like a man who needs a bong.", "That one? Hand blown. By my cousin. He has one lung.", "Three feet of glass, my friend. Your mother will love it.",
+	"You come in, you don't buy? In front of the bongs?", "I have a family. They also sell bongs.", "For you, special price. Same price, but special.",
+	"Touch it. No, don't touch it. Buy it, then touch it.", "My doctor has this one. He's not a doctor any more."]
 const PAWN := 0.3              # what the pawn shop pays of a gun's price
 var parlours := []             # the barbers, cafes and pawn shop: {kind, at: Vector2 (door ring)}
 var inside := ""               # the kind of store whose room you're in, "" on the street
@@ -105,6 +113,9 @@ func build(pois: Array) -> void:
 	if spray_dir == Vector2.ZERO: spray_dir = Vector2.RIGHT
 	var cand := []
 	for p in pois:
+		if _is_eds(p): var ea := _kerb(Vector2(p[0], p[1])); parlours.append({"kind": "eds", "at": ea, "cool": 0.0, "take": 380}); _store(ea, "ED'S", Color("#ffb02e")); break
+	for p in pois:
+		if _is_eds(p): continue
 		if p[2] in ["grocery", "pharmacy", "convenience"]: cand.append(Vector2(p[0], p[1]))
 	cand.sort_custom(func(x: Vector2, y: Vector2): return x.length() < y.length())
 	for q: Vector2 in cand:  # nearest the middle of town first, 150 m apart, clear of the gun store
@@ -113,6 +124,7 @@ func build(pois: Array) -> void:
 		if at.distance_to(gun_at) < 60.0 or at.distance_to(q) > 40.0: continue
 		var ok := true
 		for st in stores: if st.at.distance_to(at) < 150.0: ok = false
+		for q2 in parlours: if q2.at.distance_to(at) < 30.0: ok = false
 		if ok: stores.append({"at": at, "cool": 0.0, "take": 150 + absi(hash(Vector2i(at.round()))) % 450}); _store(at)
 		if stores.size() >= 10: break
 	var cl := []
@@ -135,7 +147,7 @@ func build(pois: Array) -> void:
 		for ix in [-5.5, -2.75, 0.0, 2.75, 5.5]:
 			for iz in [1.0, 4.0, 7.0, 10.0, 12.5]:
 				var q: Vector2 = kp + along * ix + out * iz
-				if city.blocked(q) or city.wet(q) or city.road_dist(q, 8.0) < 7.0: ok = false
+				if city.blocked(q) or city.wet(q) or city.road_dist(q, 8.0) < 7.0 or (main.area != "downtown" and city.on_lot(q)): ok = false  # out of town a mapped lot belongs to a real store
 		if ok: _gas(kp, out)
 	var hp := []
 	if main.area == "downtown": for h in main.HEROES: hp.append(main.HEROES[h].at)
@@ -164,6 +176,8 @@ func build(pois: Array) -> void:
 	_gun_store(); _bay(); _counter()
 	print("shops: ", gun_name, " at ", gun_at.round(), ", respray at ", spray_at.round(), ", ", stores.size(), " corner stores")
 
+func _is_eds(p: Array) -> bool: return p.size() > 3 and "ed's in brook" in String(p[3]).to_lower().replace("’", "'")
+
 ## Room for a store's door at `at`: 30 m from every other door, 250 m from another of its kind.
 func _apart(at: Vector2, kind: String) -> bool:
 	if at.distance_to(gun_at) < 30.0 or at.distance_to(spray_at) < 30.0: return false
@@ -177,6 +191,7 @@ func _doorway(me: Vector2) -> Array:
 	if me.distance_to(gun_at) < 1.6: return ["guns", gun_at]
 	for t in threads: if me.distance_to(t) < 1.6: return ["clothes", t]
 	for p in parlours: if me.distance_to(p.at) < 1.6: return [p.kind, p.at]
+	for st in stores: if me.distance_to(st.at) < 1.6: return ["store", st.at]
 	return []
 
 ## E in a store's doorway: in you go. True when the press was used (inside a store it does nothing else). With cops
@@ -186,7 +201,7 @@ func go_in() -> bool:
 	if action.car or action.entering or action.dying or action.wanted >= 2 or not robbing.is_empty(): return false
 	var d := _doorway(action.here())
 	if d.is_empty(): return false
-	inside = d[0]; door = d[1]; front = ""; _furnish()
+	inside = d[0]; door = d[1]; front = ""; pitch_t = 1.5; pitches = 0; blocked_you = false; _furnish()
 	_stand(Vector3(door.x, ROOM_Y + 0.05, door.y + 3.0)); main.player.yaw = 0.0; main.player.pitch = -0.2  # facing the counter (-z)
 	if main.player.model: main.player.model.rotation.y = PI + main.player.turn
 	action._door(main.player.global_position); main.mark("in_" + inside); _show()
@@ -195,10 +210,13 @@ func go_in() -> bool:
 ## Back out to the store's door.
 func leave() -> void:
 	if inside == "": return
+	if inside == "eds" and not blocked_you and pitches >= 2 and robbing.is_empty() and action.wanted == 0:  # he gets between you and the door, once
+		blocked_you = true; _stand(Vector3(door.x, ROOM_Y + 0.05, door.y + 2.6)); action._say("EDDIE", "Wait, wait, wait. Where are you going? Half price!"); half_off = true; pitch_t = 4.0; return
+	if not robbing.is_empty(): _rob_end()   # out the door with whatever was in the bag
 	_shut(); _stand(Vector3(door.x, 0.3, door.y)); main.player.face_open(city); action._door(main.player.global_position)
 
 func _shut() -> void:
-	inside = ""; counter = ""
+	inside = ""; counter = ""; half_off = false; _clerk_n = null; _clerk_ap = null; _clerk_down = false; _hinted = false
 	if is_instance_valid(_room): _room.queue_free()
 	_room = null
 
@@ -213,7 +231,7 @@ func _box(size: Vector3, pos: Vector3, col: Color, solid := true) -> void:
 	var sb := StaticBody3D.new(); var cs := CollisionShape3D.new(); var sh := BoxShape3D.new(); sh.size = size; cs.shape = sh; sb.add_child(cs); sb.position = pos; _room.add_child(sb)
 
 func _sign(text: String, size: int, pos: Vector3, col: Color, turn := 0.0) -> void:
-	var l := Label3D.new(); l.font = load("res://assets/Anton.woff2"); l.font_size = size; l.pixel_size = 0.005; l.text = text; l.modulate = col
+	var l := Label3D.new(); l.font = load("res://assets/SeawallText.ttf"); l.font_size = size; l.pixel_size = 0.005; l.text = text; l.modulate = col
 	l.position = pos; l.rotation.y = turn; _room.add_child(l)
 
 ## The room: a shell, a counter with a clerk behind it, a mat at the way out, then what each kind of store sells. The
@@ -226,7 +244,6 @@ func _furnish() -> void:
 	for z in [-3.2, 6.3]: _box(Vector3(9.4, 3.4, 0.2), Vector3(0, 1.7, z), wall)
 	_box(Vector3(5.0, 1.0, 0.7), Vector3(0, 0.5, -1.4), wood); _box(Vector3(5.2, 0.06, 0.8), Vector3(0, 1.03, -1.4), trim, false)
 	_box(Vector3(1.6, 2.4, 0.06), Vector3(0, 1.2, 6.18), Color("#9fc4d8"), false); _box(Vector3(1.8, 0.02, 1.0), Vector3(0, 0.01, 5.5), dark, false)
-	_sign(String(look[0]), 96, Vector3(0, 2.8, -3.08), trim); _sign("WAY OUT", 48, Vector3(0, 2.7, 6.14), Color.WHITE, PI)
 	var lamp := OmniLight3D.new(); lamp.position = Vector3(0, 3.0, 1.2); lamp.omni_range = 11.0; lamp.light_energy = 1.5; lamp.light_color = Color("#ffe9cf"); _room.add_child(lamp)
 	_clerk(int(look[4]))
 	match inside:
@@ -262,6 +279,26 @@ func _furnish() -> void:
 			_box(Vector3(0.9, 0.5, 0.5), Vector3(-1.7, 1.31, -1.4), steel, false); _box(Vector3(1.0, 0.35, 0.5), Vector3(1.7, 1.23, -1.4), Color("#cfe0e8"), false)
 			_box(Vector3(2.0, 1.0, 0.05), Vector3(3.2, 1.8, -3.07), dark, false)
 			for i in CAFE.size(): _sign("%s  %s" % [CAFE[i][0], main.ui.dollars(CAFE[i][2])], 28, Vector3(3.2, 2.1 - 0.28 * i, -3.03), Color.WHITE)
+		"eds":  # chips and a fridge by the door, then the wall of glass
+			for x in [-4.15, 4.15]:
+				for y in [0.5, 1.1, 1.7]:
+					_box(Vector3(0.6, 0.05, 4.2), Vector3(x, y, 2.5), wood, y < 1.5)
+					for i in 7:
+						var hue := Color.from_hsv(fmod(0.13 * i + y * 0.37, 1.0), 0.65, 0.8)
+						if x < 0.0: _box(Vector3(0.12, 0.26, 0.2), Vector3(x + 0.1, y + 0.16, 0.7 + 0.6 * i), hue, false)   # crisps
+						else: _bong(Vector3(x - 0.05, y + 0.03, 0.7 + 0.6 * i), 0.28 + 0.05 * (i % 4), hue)
+			for i in 5: _bong(Vector3(-1.9 + 0.95 * i, 1.72, -2.95), 0.42 + 0.12 * (i % 3), Color.from_hsv(0.2 * i, 0.7, 0.9))
+			_box(Vector3(5.2, 0.05, 0.4), Vector3(0, 1.7, -2.95), wood, false); _bong(Vector3(1.7, 1.06, -1.4), 0.95, Color("#7be0a0"))
+			_sign("GLASS  *  PIPES  *  MILK", 44, Vector3(0, 2.42, -3.07), Color("#8dff9a"))
+		"store":  # two aisles and a wall of fridges
+			for x in [-3.0, 3.0]:
+				_box(Vector3(0.7, 1.3, 3.6), Vector3(x, 0.65, 2.6), steel)
+				for y in [0.35, 0.8, 1.3]:
+					for i in 8: _box(Vector3(0.78, 0.24, 0.34), Vector3(x, y + 0.1, 1.05 + 0.43 * i), Color.from_hsv(fmod(0.17 * i + y, 1.0), 0.55, 0.75), false)
+			for i in 4:
+				_box(Vector3(0.06, 2.0, 1.0), Vector3(4.46, 1.2, 0.0 + 1.2 * i), Color("#bfe3ef"), false)
+				for y in [0.5, 1.1, 1.7]: _box(Vector3(0.1, 0.26, 0.8), Vector3(4.42, y, 0.0 + 1.2 * i), Color.from_hsv(fmod(0.21 * i + y * 0.5, 1.0), 0.6, 0.7), false)
+			_box(Vector3(0.4, 0.3, 0.35), Vector3(-1.2, 1.2, -1.4), dark, false); _box(Vector3(2.6, 0.9, 0.06), Vector3(0, 1.75, -3.05), Color("#3d434b"), false)
 		"pawn":  # shelves of other people's things: old TVs, amps, boxes
 			for x in [-4.15, 4.15]:
 				for y in [0.4, 1.2, 2.0]:
@@ -272,12 +309,79 @@ func _furnish() -> void:
 						if (i + int(y * 5.0)) % 5 == 0: _box(Vector3(0.02, h * 0.7, 0.36), Vector3(x - signf(x) * 0.22, y + 0.03 + h * 0.5, 0.8 + 0.85 * i), Color("#7fa6b8"), false)  # a screen
 
 ## Someone behind the counter: a walker model standing still.
+var _clerk_n: Node3D
+var _take: Label3D   # what's out of the till so far, over the counter
+
+## The clerk's hands in the air, over whatever clip is playing.
+class HandsUp extends SkeletonModifier3D:
+	var arms := []   # [upper arm, forearm, hand] per side
+	func _point(sk: Skeleton3D, bone: int, tip: int, dir: Vector3) -> void:
+		var g := sk.get_bone_global_pose(bone); var now := (sk.get_bone_global_pose(tip).origin - g.origin).normalized()
+		g.basis = Basis(Quaternion(now, dir.normalized())) * g.basis; sk.set_bone_global_pose(bone, g)
+	func _process_modification_with_delta(_dt: float) -> void:
+		var sk := get_skeleton()
+		if not sk or arms.size() < 2: return
+		var up := (sk.global_transform.basis.inverse() * Vector3.UP).normalized()
+		var mid := (sk.get_bone_global_pose(arms[0][0]).origin + sk.get_bone_global_pose(arms[1][0]).origin) * 0.5
+		for a in arms:
+			var out := (sk.get_bone_global_pose(a[0]).origin - mid).normalized()
+			_point(sk, a[0], a[1], out + up * 0.25); _point(sk, a[1], a[2], up + out * 0.15)
+
+func hands_up() -> bool:
+	return is_instance_valid(_clerk_n) and not _clerk_n.find_children("*", "SkeletonModifier3D", true, false).filter(func(m): return m is HandsUp).is_empty()
+
+func _stick_up() -> void:
+	if not is_instance_valid(_clerk_n): return
+	_take = Label3D.new(); _take.font = main.ui.body; _take.font_size = 48; _take.pixel_size = 0.004; _take.outline_size = 10; _take.modulate = Color("#8ff08f")
+	_take.billboard = BaseMaterial3D.BILLBOARD_ENABLED; _take.position = Vector3(0, 2.15, 0); _clerk_n.add_child(_take)
+	var sk: Array = _clerk_n.find_children("*", "Skeleton3D", true, false)
+	if sk.is_empty() or hands_up(): return
+	var s: Skeleton3D = sk[0]; var h := HandsUp.new()
+	for side in [["L", "Left"], ["R", "Right"]]:
+		var bone := func(names: Array) -> int:
+			for n in names:
+				if s.find_bone(n) >= 0: return s.find_bone(n)
+			return -1
+		var up: int = bone.call(["Bip01 %s UpperArm" % side[0], "%sArm" % side[1]])
+		var fore: int = bone.call(["Bip01 %s Forearm" % side[0], "%sForeArm" % side[1]])
+		var hand: int = bone.call(["Bip01 %s Hand" % side[0], "%sHand" % side[1]])
+		if up >= 0 and fore >= 0 and hand >= 0: h.arms.append([up, fore, hand])
+	s.add_child(h)
+var _clerk_ap: AnimationPlayer
+var pitch_t := 0.0     # Eddie: seconds to his next line
+var pitches := 0
+var blocked_you := false
+var half_off := false
+
+func _bong(at: Vector3, h: float, col: Color) -> void:
+	var m := StandardMaterial3D.new(); m.albedo_color = Color(col, 0.55); m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; m.roughness = 0.08; m.metallic_specular = 0.9
+	for part in [[h * 0.17, h * 0.22, h * 0.3, 0.15], [h * 0.06, h * 0.06, h * 0.75, 0.62]]:   # the bowl, the neck
+		var c := CylinderMesh.new(); c.top_radius = part[0] * (0.45 if part[3] < 0.3 else 1.0); c.bottom_radius = part[1]; c.height = part[2]; c.radial_segments = 14; c.rings = 1; c.material = m
+		var mi := MeshInstance3D.new(); mi.mesh = c; mi.position = at + Vector3(0, h * part[3], 0); _room.add_child(mi)
+	var s := MeshInstance3D.new(); var sm := CylinderMesh.new(); sm.top_radius = h * 0.05; sm.bottom_radius = h * 0.025; sm.height = h * 0.32; sm.radial_segments = 8; sm.rings = 1; sm.material = m; s.mesh = sm
+	s.position = at + Vector3(0, h * 0.28, h * 0.2); s.rotation.x = 0.8; _room.add_child(s)
+
+## Eddie comes round the counter and follows you about, talking.
+func _pester(dt: float) -> void:
+	if not is_instance_valid(_clerk_n) or not robbing.is_empty(): return
+	pitch_t -= dt
+	if pitch_t <= 0.0: action._say("EDDIE", PITCH[pitches % PITCH.size()]); pitches += 1; pitch_t = 5.0
+	if pitches < 2: return
+	var me: Vector3 = main.player.global_position - _room.position; var at := _clerk_n.position; me.y = 0.0
+	var goal := me if at.z > -0.6 else (Vector3(3.0, 0, -0.2) if at.x > 2.7 else Vector3(3.0, 0, -2.3))   # round the end of the counter first
+	var d := goal - at; d.y = 0.0; var near := goal == me and d.length() < 1.3
+	if not near: _clerk_n.position += d.normalized() * minf(1.7 * dt, d.length())
+	var look := me - at; _clerk_n.rotation.y = lerp_angle(_clerk_n.rotation.y, atan2(look.x, look.z) if near else atan2(d.x, d.z), minf(1.0, 8.0 * dt))
+	var clip := "Idle" if near else "Casual_Walk"
+	if _clerk_ap and _clerk_ap.has_animation(clip) and _clerk_ap.current_animation != clip: _clerk_ap.get_animation(clip).loop_mode = Animation.LOOP_LINEAR; _clerk_ap.play(clip, 0.2)
+
 func _clerk(k: int) -> void:
 	var path: String = action.PEDS[action.who(k)]; var n: Node3D = (load(path) as PackedScene).instantiate(); _room.add_child(n); n.position = Vector3(0, 0, -2.3)
 	action._dress(n, 0.6, action.PED_TOP.get(path.get_file().get_basename(), ""))
 	var f := n.find_children("*", "AnimationPlayer", true, false)
+	_clerk_n = n
 	if f.is_empty(): return
-	var ap: AnimationPlayer = f[0]; action._clips(ap)
+	var ap: AnimationPlayer = f[0]; action._clips(ap); _clerk_ap = ap
 	if ap.has_animation("Idle"): ap.get_animation("Idle").loop_mode = Animation.LOOP_LINEAR; ap.play("Idle")
 
 ## The rows at a barber's, cafe's or pawn shop's counter.
@@ -285,8 +389,11 @@ func _rows() -> Array:
 	match counter:
 		"barber": return CUTS.map(func(c): return "%s    %s" % [c[0], main.ui.dollars(c[2]) if int(c[2]) > 0 else "free"])
 		"cafe": return CAFE.map(func(c): return "%s    %s" % [c[0], main.ui.dollars(c[2])])
+		"eds": return EDS.map(func(c): return "%s    %s" % [c[0], main.ui.dollars(_eds_price(c))])
 		"pawn": return GOODS.filter(func(g): return g[0] != "armour").map(func(g): return "%s    %s" % [action.WEAPONS[g[0]].name, "pays " + main.ui.dollars(int(int(g[1]) * PAWN)) if action.owned.has(g[0]) else "none to sell"])
 	return []
+
+func _eds_price(c: Array) -> int: return int(c[2]) / 2 if half_off else int(c[2])
 
 ## Row i at that counter. False when the cash (or the gun) isn't there.
 func serve(i: int) -> bool:
@@ -297,7 +404,7 @@ func serve(i: int) -> bool:
 		if action.weapon == g: action.pick_weapon("pistol")
 		action.owned.erase(g); main.cash += pays; action._say(gun, "Sold. +%s" % main.ui.dollars(pays))
 	else:
-		var row: Array = CUTS[i] if counter == "barber" else CAFE[i]; var price: int = row[2]; var what: String = String(row[0]).to_upper()
+		var row: Array = CUTS[i] if counter == "barber" else (EDS[i] if counter == "eds" else CAFE[i]); var price: int = _eds_price(row) if counter == "eds" else int(row[2]); var what: String = String(row[0]).to_upper()
 		if main.cash < price: action._say(what, "%s. You have %s." % [main.ui.dollars(price), main.ui.dollars(main.cash)]); return false
 		main.cash -= price
 		if counter == "barber":
@@ -305,7 +412,10 @@ func serve(i: int) -> bool:
 			main.hair[main.who] = row[1]; main.player.set_hair(row[1]); action._say(what, "Fresh." if row[1] != "" else "Good as old.")
 		else:
 			main.health = minf(100.0, main.health + float(row[1])); main.player.stamina = 100.0; main.player.winded = false
-			action._say(what, "That hits the spot. -%s" % main.ui.dollars(price))
+			if counter == "eds" and i > 0:   # he makes you try it
+				action.D.burst(main.player.global_position + Vector3(0, 1.6, 0), Color(0.85, 0.9, 0.85), 26, 0.7, 2.6, 0.5, -0.4); blocked_you = true
+				action._say("EDDIE", "No refunds. You know what goes with that? A bigger one."); pitch_t = 6.0
+			else: action._say(what, "That hits the spot. -%s" % main.ui.dollars(price))
 	action.pick_snd.global_position = main.player.global_position; action.pick_snd.play(); main.mark("serve_" + counter); _show()
 	return true
 
@@ -313,16 +423,14 @@ func serve(i: int) -> bool:
 func _way_in() -> String:
 	if front == "": return ""
 	if action.wanted >= 2: return "Lose the cops to go inside."
-	return main.pad.names("{Y} to go inside.") if _on_pad() else "Tap CAR to go inside." if Engine.has_meta("touch") else "E to go inside."
+	var how: String = main.pad.names("{Y} to go inside.") if _on_pad() else "Tap CAR to go inside." if Engine.has_meta("touch") else "E to go inside."
+	return how
 
 func _home(at: Vector2, pad: Vector2, dir: Vector2) -> void:
 	var ring := MeshInstance3D.new(); var tm := TorusMesh.new(); tm.inner_radius = 1.05; tm.outer_radius = 1.25
 	var rm := StandardMaterial3D.new(); rm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; rm.albedo_color = Color(1, 1, 1, 0.9); tm.material = rm
 	ring.mesh = tm; ring.position = Vector3(at.x, 0.12, at.y); add_child(ring)
-	var font: Font = load("res://assets/Anton.woff2")
-	var sign := Label3D.new(); sign.font = font; sign.font_size = 110; sign.pixel_size = 0.012; sign.text = "HOME"
-	sign.outline_size = 18; sign.outline_modulate = Color(0, 0, 0, 0.9); sign.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
-	sign.position = Vector3(at.x, 3.8, at.y); sign.visibility_range_end = 220.0; add_child(sign)
+	var font: Font = load("res://assets/Seawall.ttf")
 	var root := Node3D.new(); root.position = Vector3(pad.x, 0.06, pad.y); root.rotation.y = atan2(-dir.x, -dir.y); add_child(root)
 	var pm := PlaneMesh.new(); pm.size = Vector2(3.4, 6.4)
 	var mat := StandardMaterial3D.new(); mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; mat.albedo_color = Color(1, 1, 1, 0.16)
@@ -390,10 +498,7 @@ func _gas(kp: Vector2, out: Vector2) -> void:
 		var pump: Node3D = box.call(Vector3(0.7, 1.7, 0.5), Vector3(x, 0.85, 4.0), red, true)
 		box.call(Vector3(0.9, 0.18, 0.9), Vector3(x, 0.09, 4.0), steel)  # its island
 		pumps.append({"node": pump, "at": root.to_global(Vector3(x, 0.85, 4.0)), "back": 0.0})
-	var font: Font = load("res://assets/Anton.woff2")
-	var sign := Label3D.new(); sign.font = font; sign.font_size = 110; sign.pixel_size = 0.012; sign.text = "GASTOWN GAS"
-	sign.modulate = Color("#ffd23f"); sign.outline_size = 18; sign.outline_modulate = Color(0, 0, 0, 0.9); sign.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
-	sign.position = Vector3(0, 6.0, 4.0); sign.visibility_range_end = 260.0; root.add_child(sign)
+	var font: Font = load("res://assets/Seawall.ttf")
 	var door3: Vector3 = root.to_global(Vector3(0, 0, 8.3)); var door := Vector2(door3.x, door3.z)
 	var st := {"at": door, "cool": 0.0, "take": 400 + absi(hash(Vector2i(door.round()))) % 600, "gas": true}
 	stores.append(st); _store(door, "OPEN LATE")
@@ -424,30 +529,59 @@ func _store(at: Vector2, word := "OPEN LATE", col := Color("#5fd35a")) -> void:
 	var ring := MeshInstance3D.new(); var tm := TorusMesh.new(); tm.inner_radius = 1.0; tm.outer_radius = 1.15
 	var rm := StandardMaterial3D.new(); rm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; rm.albedo_color = Color(1, 1, 1, 0.8); tm.material = rm
 	ring.mesh = tm; ring.position = Vector3(at.x, 0.12, at.y); ring.visibility_range_end = 160.0; add_child(ring)
-	var sign := Label3D.new(); sign.font = load("res://assets/Anton.woff2"); sign.font_size = 96; sign.pixel_size = 0.012; sign.text = word
-	sign.modulate = col; sign.outline_size = 18; sign.outline_modulate = Color(0, 0, 0, 0.9); sign.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
-	sign.position = Vector3(at.x, 3.6, at.y); sign.visibility_range_end = 200.0; add_child(sign)
+
+var _clerk_down := false
+const HANDFULS := 8
+
+## Square (or V) with the gun on the clerk: hands up. True when the press was used.
+func threaten() -> bool:
+	if not inside in ["store", "eds"] or not robbing.is_empty() or _clerk_down or not is_instance_valid(_clerk_n) or not main.player.aiming or action.here().distance_to(door) > 3.2: return false
+	if not try_rob(): return false
+	if not robbing.is_empty(): action._say("CLERK", "Okay! Take it! Come round and take it, %s!" % (main.pad.names("{Y}") if _on_pad() else "E"))
+	return true
+
+## Or just shoot him: he goes down, the till is yours, and the cops care a lot more.
+func shoot_clerk() -> void:
+	_clerk_down = true
+	for m in _clerk_n.find_children("*", "SkeletonModifier3D", true, false): m.free()
+	if _clerk_ap: _clerk_ap.pause()
+	load("res://scripts/ragdoll.gd").drop(_clerk_n, Vector3(0, 0, -2.6), 1.4, null)
+	if robbing.is_empty(): try_rob()
+	action.crime(2)
+
+## Behind the counter, E (Triangle): one handful out of the till. True when the press was used.
+func grab() -> bool:
+	if inside == "" or robbing.is_empty() or action.here().y - door.y > -1.7: return false
+	var take := float(robbing.take)
+	rob_cash = minf(take, rob_cash + ceilf(take / HANDFULS))
+	if is_instance_valid(_take): _take.text = main.ui.dollars(int(rob_cash))
+	main.mark("grab")
+	if main.pad: main.pad.buzz(0.4, 0.2, 0.08)
+	if rob_cash >= take: _rob_end()
+	return true
 
 ## E in a corner store's doorway: true when it was a store (a hold-up starts, or it says it's cleaned out).
 func try_rob() -> bool:
 	if action.car or not robbing.is_empty(): return false
 	var me: Vector2 = action.here()
-	for st in stores:
-		if me.distance_to(st.at) > 1.6: continue
+	for st in stores + parlours.filter(func(p): return p.has("take")):
+		if me.distance_to(st.at) > (4.0 if inside != "" else 1.6): continue
 		if st.cool > action.clock: action._say("GASTOWN GAS" if st.get("gas", false) else "CORNER STORE", "Cleaned out. Come back later."); return true
 		robbing = st; rob_t = 0.0; rob_cash = 0.0; st.cool = action.clock + 600.0
 		if action.wanted < 1: action.crime(1)
 		action.react(Vector3(st.at.x, 1, st.at.y), 25.0, 0.7)
-		action._say("HOLD-UP", "Stay in the doorway while the till empties.")
+		if inside == "": action._say("HOLD-UP", "Stay in the doorway while the till empties.")
+		if inside != "": _stick_up()
 		main.mark("holdup"); _show(); return true
 	return false
 
 func _rob_end() -> void:
+	if is_instance_valid(_take): _take.queue_free()
 	var got := int(rob_cash); var big: bool = robbing.get("gas", false); robbing = {}; robs += 1
 	main.cash += got
 	if got > 0: action.wanted = maxi(action.wanted, 3 if big else 2); action.wanted_t = 0.0
 	action._say("+%s" % main.ui.dollars(got), "Now get out of there.")
-	main.mark("robbed"); _show()
+	main.mark("robbed"); action.folk.post("rob"); _show()
 
 func _kerb(p: Vector2) -> Vector2:
 	if _kerbs.is_empty():  # by 50 m cell: this is asked for every shop, and there are 80,000 kerb spots downtown
@@ -465,19 +599,13 @@ func _kerb(p: Vector2) -> Vector2:
 	return best
 
 var _kerbs := {}
+var _hinted := false   # told him this visit which button threatens
 
 func _gun_store() -> void:
 	var ring := MeshInstance3D.new(); var tm := TorusMesh.new(); tm.inner_radius = 1.05; tm.outer_radius = 1.25
 	var rm := StandardMaterial3D.new(); rm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; rm.albedo_color = Color("#ff8a3b"); tm.material = rm
 	ring.mesh = tm; ring.position = Vector3(gun_at.x, 0.12, gun_at.y); add_child(ring)
-	var font: Font = load("res://assets/Anton.woff2")
-	var sign := Label3D.new(); sign.font = font; sign.font_size = 120; sign.pixel_size = 0.012; sign.text = "GUNS"
-	sign.modulate = Color("#ff3b30"); sign.outline_size = 22; sign.outline_modulate = Color(0, 0, 0, 0.9)
-	sign.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y; sign.position = Vector3(gun_at.x, 4.2, gun_at.y); add_child(sign)
-	var sub := Label3D.new(); sub.font = font; sub.font_size = 56; sub.pixel_size = 0.012; sub.text = gun_name
-	sub.outline_size = 14; sub.outline_modulate = Color(0, 0, 0, 0.9); sub.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
-	sub.position = Vector3(gun_at.x, 3.3, gun_at.y); add_child(sub)
-	for l in [sign, sub]: l.visibility_range_end = 220.0
+	var font: Font = load("res://assets/Seawall.ttf")
 
 ## The respray bay: two pillars and a beam across the lane, a sign on the beam, a blue pad on the road.
 func _bay() -> void:
@@ -490,7 +618,7 @@ func _bay() -> void:
 	var padm := StandardMaterial3D.new(); padm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; padm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	padm.albedo_color = Color(0.35, 0.7, 1.0, 0.28); pm.material = padm; pad.mesh = pm; pad.position = Vector3(0, 0.06, 0); root.add_child(pad)
 	for side in [1.0, -1.0]:  # the sign reads from both ways down the street
-		var l := Label3D.new(); l.font = load("res://assets/Anton.woff2"); l.font_size = 72; l.pixel_size = 0.012; l.text = "RESPRAY  $%d" % SPRAY
+		var l := Label3D.new(); l.font = load("res://assets/Seawall.ttf"); l.font_size = 72; l.pixel_size = 0.006; l.text = "RESPRAY  $%d" % SPRAY
 		l.modulate = Color("#5ab4ff"); l.outline_size = 12; l.outline_modulate = Color(0, 0, 0, 0.9); l.position = Vector3(0, 4.6, 0.22 * side)
 		l.rotation.y = 0.0 if side > 0 else PI; l.visibility_range_end = 260.0; root.add_child(l)
 
@@ -501,7 +629,7 @@ func _counter() -> void:
 	var sb := StyleBoxFlat.new(); sb.bg_color = Color(0.04, 0.045, 0.06, 0.9); sb.border_color = Color("#ff3b30"); sb.border_width_left = 4; sb.content_margin_left = 22; sb.content_margin_right = 18; sb.content_margin_top = 14; sb.content_margin_bottom = 14
 	_panel.add_theme_stylebox_override("panel", sb); layer.add_child(_panel)
 	var box := VBoxContainer.new(); box.add_theme_constant_override("separation", 4); _panel.add_child(box)
-	_title = main.ui._label("", 26, Color("#ff3b30"), HORIZONTAL_ALIGNMENT_LEFT, main.ui.display); box.add_child(_title)
+	_title = main.ui._label("", 20, Color("#ff3b30"), HORIZONTAL_ALIGNMENT_LEFT, main.ui.body); box.add_child(_title)
 	var empty := StyleBoxEmpty.new(); var hover := StyleBoxFlat.new(); hover.bg_color = Color(1, 1, 1, 0.08)
 	for i in GOODS.size():  # rows are buttons, so a phone can tap them
 		var g: String = GOODS[i][0]
@@ -532,6 +660,7 @@ func _counter() -> void:
 ## The panel: the gun counter while open, the hold-up while robbing.
 func _show() -> void:
 	_panel.visible = open or bay_open or wear_open or counter != "" or front != "" or not robbing.is_empty()
+	if not robbing.is_empty() and inside != "": _panel.visible = false   # a stick-up is watched, not read off a box
 	var rows := _rows()
 	for i in _sbtns.size():
 		_sbtns[i].visible = i < rows.size()
@@ -548,7 +677,7 @@ func _show() -> void:
 	elif wear_open and not open and robbing.is_empty():
 		_title.text = "RAIN CITY THREADS"; _foot.text = "You have %s. %s" % [main.ui.dollars(main.cash), _pick("tries it on, walk out to leave.") if _on_pad() else "Tap to try one on." if Engine.has_meta("touch") else "1 to 6 to try one on, walk out to leave."]
 	elif not robbing.is_empty():
-		_title.text = "HOLD-UP"; _foot.text = "%s of %s. Stay in the doorway." % [main.ui.dollars(int(rob_cash)), main.ui.dollars(int(robbing.take))]
+		_title.text = "HOLD-UP"; _foot.text = "%s of %s. Stay close." % [main.ui.dollars(int(rob_cash)), main.ui.dollars(int(robbing.take))]
 	elif counter != "":
 		_title.text = LOOK[counter][0]; _foot.text = "You have %s. %s" % [main.ui.dollars(main.cash), _pick("picks one.") if _on_pad() else "Tap a row." if Engine.has_meta("touch") else "1 to %d to pick one." % rows.size()]
 	elif front != "" and not open:
@@ -623,7 +752,7 @@ func respray(n: Node3D) -> bool:
 			var v = n.get_meta(k)
 			if v is Node and is_instance_valid(v): (v as Node).queue_free()
 			n.remove_meta(k)
-	for m in n.find_children("*", "MeshInstance3D", true, false):  # dents out, scuffs off
+	for m in Driver.bodywork(n):  # dents out, scuffs off
 		if m.has_meta("orig"): m.mesh = m.get_meta("orig"); m.remove_meta("orig"); m.remove_meta("own")
 		for s in m.mesh.get_surface_count():
 			if m.has_meta("paint_%d" % s): m.remove_meta("paint_%d" % s)
@@ -669,9 +798,14 @@ func _process(dt: float) -> void:
 		else:
 			for r in main._rain_fx: r.visible = false  # dry in here
 	var me: Vector2 = action.here()
+	if inside == "eds": _pester(dt)
+	if inside in ["store", "eds"] and _clerk_n and not _clerk_down and main.player.aiming and main.player.shoot_t > 0.0 and me.distance_to(door) < 4.5 and absf(angle_difference(main.player.yaw, 0.0)) < 0.8:
+		shoot_clerk()
+	elif inside in ["store", "eds"] and _clerk_n and not _hinted and robbing.is_empty() and main.player.aiming and me.distance_to(door) < 3.2:
+		_hinted = true; action._say("", "%s to threaten, or shoot." % (main.pad.names("{X}") if _on_pad() else "V"))
 	var at_door: Array = _doorway(me) if inside == "" and action.car == null else []
 	var front_was := front; front = "" if at_door.is_empty() else at_door[0]
-	var counter_was := counter; counter = inside if inside in ["barber", "cafe", "pawn"] and me.distance_to(door) < 1.6 else ""
+	var counter_was := counter; counter = inside if inside in ["barber", "cafe", "pawn", "eds"] and me.distance_to(door) < 1.6 else ""
 	if front != front_was or counter != counter_was: _show()
 	var reach := 2.6 if action.car else 1.5
 	for d in drops.duplicate():
@@ -686,9 +820,10 @@ func _process(dt: float) -> void:
 	if open and not was: main.mark("gun_store")
 	if not robbing.is_empty():
 		var at: Vector2 = robbing.at
-		if action.car or me.distance_to(at) > 2.6 or main.health <= 0.0: _rob_end()
-		else:
+		if action.car or me.distance_to(at) > (4.5 if inside != "" else 2.6) or main.health <= 0.0: _rob_end()
+		elif inside == "":
 			rob_t += dt; rob_cash = float(robbing.take) * minf(1.0, rob_t / HOLD)
+			if is_instance_valid(_take): _take.text = main.ui.dollars(int(rob_cash))
 			if rob_t >= HOLD: _rob_end()
 	for g in gas:  # pumps: back after a while, and a car that hits one at speed sets it off
 		for p in g.pumps:
@@ -717,7 +852,7 @@ func _process(dt: float) -> void:
 
 func _unhandled_input(e: InputEvent) -> void:
 	if main == null or main.state != "play": return
-	if e.is_action_pressed("use") and not e.is_echo() and (go_in() or try_rob()): get_viewport().set_input_as_handled(); return
+	if e.is_action_pressed("use") and not e.is_echo() and (grab() or threaten() or go_in() or try_rob()): get_viewport().set_input_as_handled(); return
 	if not (open or bay_open or wear_open or counter != "") or not e is InputEventKey or not e.pressed or e.echo: return
 	var k: int = e.physical_keycode - KEY_1
 	if bay_open and k >= 0 and k < UPGRADES.size(): upgrade(k); get_viewport().set_input_as_handled()

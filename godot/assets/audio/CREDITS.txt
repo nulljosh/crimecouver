@@ -13,7 +13,8 @@ ui_click.ogg      menu press blip
 Regenerate: python3 tools/make_audio.py
 
 Font (not audio, listed for completeness): assets/Anton.woff2, Anton by The Anton Project Authors, SIL Open Font License 1.1 (assets/Anton-OFL.txt).
-gunshot.ogg, horn.ogg: original, synthesized with ffmpeg (tools: lavfi noise/sine). CC0.
+shot_*.ogg, reload, empty, punch, hit_wall, hit_body, ricochet, door: original, synthesized by tools/make_gun_audio.py. CC0.
+horn.ogg: original, synthesized with ffmpeg (tools: lavfi noise/sine). CC0.
 engine.ogg, siren.ogg, gull_0/1.ogg: original, synthesized by tools/make_car_audio.py. CC0.
 
 assets/cars/taxi.glb, assets/cars/van.glb: made for the game with Higgsfield (gpt_image_2_6 reference, Meshy v7 mesh).

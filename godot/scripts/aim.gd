@@ -17,7 +17,7 @@ func _process_modification_with_delta(_delta: float) -> void:
 	_point(sk, "LeftForeArm", "LeftHand", (grip - le).normalized())
 
 ## Turns one bone so the line to its child points along `dir` (skeleton space), keeping the rest of its twist.
-func _point(sk: Skeleton3D, bone: String, child: String, dir: Vector3) -> void:
+static func _point(sk: Skeleton3D, bone: String, child: String, dir: Vector3) -> void:
 	var b := sk.find_bone(bone); var c := sk.find_bone(child)
 	if b < 0 or c < 0: return
 	var g := sk.get_bone_global_pose(b)

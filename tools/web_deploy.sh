@@ -2,6 +2,7 @@
 # Pulls the latest "Web build" CI artifact into site/native/ (split for Cloudflare's 25 MB cap) and deploys the Worker.
 set -e
 cd "$(dirname "$0")/.."
+[ -f site/config.js ] || { echo "site/config.js (the Cesium key) is missing: real.html would break. Copy it here first."; exit 1; }
 RUN=${1:-$(gh run list -w "Web build" -b main -s success -L 1 --json databaseId -q '.[0].databaseId')}
 TMP=$(mktemp -d); gh run download "$RUN" -n web-build -D "$TMP"
 OUT=site/native; rm -rf "${OUT:?}"; mkdir -p "$OUT"

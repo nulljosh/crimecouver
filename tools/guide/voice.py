@@ -9,7 +9,7 @@ import numpy as np
 
 here, RATE = Path(__file__).parent, 44100
 SITE = "https://turing.jaybulb.com/api/"
-script = json.loads((here / "script.json").read_text())
+script = [x for x in json.loads((here / "script.json").read_text()) if "who" not in x]  # the others: cast.py
 only = [int(x) for x in sys.argv[1:]]
 
 

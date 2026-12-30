@@ -231,5 +231,5 @@
 
   early("index.wasm"); early("index.pck"); if (!play) { queue.splice(2, 1); pack("art"); }
   get("maps/areas.json", "text", function (t) { areas = t; });
-  load(store.get("localStorage", "vvArea") || (phone ? "lonsdale" : "downtown"));
+  load("brookswood"); // the browser game is Brookswood only
 })();

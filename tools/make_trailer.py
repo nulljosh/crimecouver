@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Cut the trailer from recorded gameplay: one or two words at a time, hard cuts on the beat, black gaps (docs/design/trailer.md).
 
-  python3 tools/make_trailer.py <footage dir> [out.mp4] [anton.ttf] [--have]
+  python3 tools/make_trailer.py <footage dir> [out.mp4] [--have]
 
 The footage dir holds <name>.mp4 (or .avi) and <name>.log for the takes in .github/workflows/reel.yml (flyover to Brookswood in its clip list). The logs carry
-"MARK <event> <frame>" lines, so each shot is placed on an event, not by hand. The font is the landing page's own Anton
-(site/fonts/anton.woff2 unpacked to a .ttf). The score is godot/assets/audio/music_*.ogg with the game sound under it.
+"MARK <event> <frame>" lines, so each shot is placed on an event, not by hand. The font is our own Seawall
+(brand/Seawall.ttf). The score is godot/assets/audio/music_*.ogg with the game sound under it.
 """
 import os, re, subprocess, sys
 
@@ -14,14 +14,14 @@ AUD = os.path.join(ROOT, "godot/assets/audio")
 HAVE = "--have" in sys.argv; sys.argv = [x for x in sys.argv if x != "--have"]
 F = sys.argv[1]
 OUT = sys.argv[2] if len(sys.argv) > 2 else os.path.join(ROOT, "site/trailer.mp4")
-FONT = sys.argv[3] if len(sys.argv) > 3 else os.path.join(F, "anton.ttf")
+FONT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "brand", "Seawall.ttf")
 LIGHT = "/System/Library/Fonts/Helvetica.ttc"
 TMP = os.path.join(F, "cut"); os.makedirs(TMP, exist_ok=True)
 FPS = 30; RED = "0xe2362c"; INK = "0x0c0d11"
 SLOW, FAST = 60 / 90, 60 / 120   # one beat of the cruise cue and of the chase cue, in seconds
 
 # A shot: (source, event, nth, offset s, beats, look, words). source None = black. look: full, inset, doors (black opens onto it).
-# A word: (beat it lands on, text, style, x, y): big = Anton, red = Anton in red, small = Helvetica. x, y are the centre, 0 to 1.
+# A word: (beat it lands on, text, style, x, y): big = Seawall, red = Seawall in red, small = Helvetica. x, y are the centre, 0 to 1.
 ACT1 = [(None, "", 0, 0, 1, "", [(0, "This is", "small", .5, .5)]),
         ("flyover", "title", 0, 3.0, 4, "doors", [(1, "VANCOUVER", "big", .5, .5)]),
         ("Ben", "step_drive_to", 1, 8.0, 2, "full", [(0, "where", "small", .3, .36), (1, "RENT", "big", .5, .36)]),
@@ -33,10 +33,10 @@ ACT2 = [("card-Joshua", "card", 0, 2.5, 3, "full", [(0, "JOSHUA", "big", .27, .7
         ("card-Dad", "card", 0, 2.5, 3, "full", [(0, "DAD", "big", .27, .74)]),
         ("card-Sarah", "card", 0, 2.5, 3, "full", [(0, "SARAH", "big", .27, .74)]),
         (None, "", 0, 0, 1, "", [(0, "You can", "small", .5, .5)]),
-        ("police", "start_Joshua", 0, 4.2, 2, "full", [(0, "DRIVE", "big", .5, .82)]),
-        ("Brian", "boom", 0, -2.6, 3, "full", [(0, "FIGHT", "big", .5, .84)]),
-        ("Brian", "step_kill", 0, 1.5, 3, "full", [(0, "RUN", "big", .5, .84)]),
-        ("Sarah", "step_chase", 0, 0.7, 2, "full", [(0, "STEAL", "big", .5, .84)]),
+        ("police", "start_Joshua", 0, 4.2, 2, "full", []),
+        ("Brian", "boom", 0, -2.6, 3, "full", []),
+        ("Brian", "step_kill", 0, 1.5, 3, "full", []),
+        ("Sarah", "step_chase", 0, 0.7, 2, "full", []),
         ("Boat", "step_drive_to", 1, 5.4, 4, "full", [(0, "or take", "small", .5, .08), (1, "THE BOAT", "big", .5, .26)]),
         ("Brookswood", "start_Brian", 0, 56.3, 4, "full", [(0, "all the way to", "small", .5, .08), (1, "BROOKSWOOD", "big", .5, .26)]),
         ("Brookswood", "start_Brian", 0, 79.0, 2, "full", [])]
@@ -74,6 +74,7 @@ if HAVE:  # a first cut from the takes that are in: a line whose take is missing
         act[:] = [SPARE[s[:2]] + s[4:] if s[0] and not take(s[0]) and s[:2] in SPARE and s[6] else s for s in act if not s[0] or take(s[0]) or (s[:2] in SPARE and s[6])]
     if not take("police"): ACT3.pop(0)  # "until" leads into the cops
 
+if len(marks("Boat").get("step_drive_to", [])) < 2: ACT2[:] = [s for s in ACT2 if s[0] != "Boat"]  # no boat on film: don't promise one over a car
 def length(path):
     r = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", path], capture_output=True, text=True)
     return float(r.stdout.strip() or 0)
@@ -104,8 +105,8 @@ def words(ws, beat):
     out = ""
     for k, (at, text, style, x, y) in enumerate(ws):
         f = os.path.join(TMP, f"w{abs(hash((text, style))) % 10**9}.txt"); open(f, "w").write(text)
-        font, size, col = (LIGHT, 44, "white") if style == "small" else (FONT, 176 if y < .8 else 84, "white" if style == "big" else RED)
-        if len(text) > 12 and style != "small": size = 150
+        font, size, col = (LIGHT, 44, "white") if style == "small" else (FONT, 112 if y < .8 else 72, "white" if style == "big" else RED)
+        if len(text) > 12 and style != "small": size = 104
         if len(text) > 30: size = 30
         out += (f",drawtext=fontfile={font}:textfile={f}:fontcolor={col}:fontsize={size}:shadowcolor=black@0.45:shadowx=0:shadowy={max(2, size // 40)}"
                 f":x=w*{x}-tw/2:y=h*{y}-th/2:enable='gte(t,{at * beat:.3f})'")

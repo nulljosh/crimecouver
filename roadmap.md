@@ -1,40 +1,65 @@
-# Vancouver Vice roadmap
+# Crimecouver roadmap
 
-The goal: a GTA-style game in the real Vancouver and the Lower Mainland, good enough that friends play it for real. Measured honestly against GTA 3 through GTA VI. The native game is Godot 4.7 and ships from one branch to every screen: Mac, Windows, Linux, iPhone and iPad, and the browser on desktop and phones. The three.js browser game and the Unreal build for strong Macs are side tracks (see `docs/tech/unreal.md`).
+The goal: ten minutes in downtown Vancouver stand up next to ten minutes in GTA VI. The game is Godot 4.8 and ships from one branch to every screen. The three.js browser game is a side track. So is Unreal, which gets a fresh side-by-side test after the night of 2026-12-30.
 
-## Where we are (main, 2026-12-12)
-Tagged release: 6.0.0 (2026-12-25), which adds Sarah as the fourth hero with three missions and The Favour, streets and shopfronts with detail, an instant start in the browser, stores you walk into, real rain and playing online. Before it, 5.0.0 (2026-12-12) carried 4.0 (gun store, armour, respray and upgrades, gas stations and corner stores to rob, safehouses, clothes) and 5.0 (15 story missions for Joshua, Brian and Ben, mission givers on the phone, letterboxed intros, one-liners, foot chases, boats, the SkyTrain race, Rainy Day's passenger-seat ride and an epilogue). Every mission is played start to finish by the demo bot in CI on each push to main, and the web build fails on any QA fail or engine error.
+## Playtest notes, 2026-12-30 (do these, then refilm)
+- [ ] Black 2015 VW Golf wagon for Joshua, red 2023 Ford Lightning for Ben (lookalikes, no badges)
+- [ ] Start a mission by talking to someone (name over their head), no beam in the world
+- [ ] Cars: exhaust vapour, licence plates, see-through windows with a driver inside
+- [ ] More pedestrian models; fewer of them in the suburbs and off the road
+- [ ] People jump out of the way of cars, alone or in a crowd; better hit physics (Jolt)
+- [ ] Hold-ups happen inside the store (walk in, point the gun at the clerk), not by standing in the doorway
+- [ ] Clothing stores: buy and swap tops, pants and hats (THREADS sells only snapbacks today); a 604 hat
+- [ ] Auto drive to the waypoint (G or D-pad up) and the remote control, `tools/game_mcp.py`: written, untested
+- [ ] Waypoints anywhere in the Lower Mainland from one map, not one town at a time
+- [ ] About 60 guns, made-up names, from eight families (pistols, SMGs, shotguns, rifles, marksman, heavy, thrown, melee), and a weapon wheel
+- [ ] Next gaps: crouch and cover, a phone, more interiors, swimming, bikes, crowd routines, voices
+- [ ] Ben can sleep in the back of his truck: saves the game and passes the night
+- [ ] Video: no dead time stuck in the Brookswood lot, bigger HUD text, better storefronts and parked cars
 
-Honest grade: GTA 3 B+, Vice City B-, GTA IV C-, GTA V D, GTA VI F.
+## Where we are (2026-12-30)
+Honest grade: GTA 3 A-, Vice City B, GTA IV C, GTA V D+, GTA VI F, close to a D in how the streets look and how people react.
 
-## The gap to GTA VI (2026-12-12)
-GTA VI (out 19 November 2026) is the bar, not a template. It took a studio of thousands about ten years. We won't match its crowd counts, its ray-traced light, its thousand animation sets or its voice cast on Godot's Mobile renderer and an 8 GB Mac. What we can match is most of what makes Leonida feel alive: people who react, a world that runs without you and talks about you, tight missions, and streets that look great at night in the rain. `docs/research/gta6.md` has the detail.
-
-So "GTA VI level" here means: **ten minutes in downtown Vancouver stands up next to ten minutes in Vice City in every row below, apart from raw rendering.** Each row's "done" line is the test, judged on a CI video.
+GTA VI took thousands of people about ten years. We won't match its crowd counts, its animation library or its voice cast. We can match what you notice first: light, wet streets, people who react, cars with weight, and a real city you recognise.
 
 | Area | GTA VI | Us now | Grade | Done when |
 |---|---|---|---|---|
-| Crowds | 100+ unique people at a tram station, about 1,000 ambient animations, mixed ages and builds | Up to 32 walkers, 10 looks, walk, bump, panic at gunfire | F | 60+ walkers in a busy block, 20+ looks with random build and hair, 8 idle scenes (sit, phone, smoke, talk, bus stop, busk) |
-| People react | They film you, call it in, chat about what just happened | Panic and run | F | Flee, cower, film and call states; stars only land when a call finishes or a cop sees you |
-| A world that runs itself | Street events, schedules, transit with riders | Nothing happens unless you start it | F | A street director stages a scene every 2 to 4 minutes (fender bender, pull-over, purse snatch, bike-lane fight, busker) |
-| Media | Phone with a social feed, texts, radio news about you, ads | Phone calls from mission givers only | F | Talk radio with ads and news that names what you did; a phone feed that posts about it |
-| Characters | Scanned faces, facial animation, hair and cloth | Three hero models, borrowed clips, no faces | F | Blinks and mouth flaps on calls, hair cards, a run and turn set of our own |
-| Light and weather | Ray-traced light, storms, wet streets, wind in every tree | Day and night, rain streaks, lit windows, wind sway | F | Wet roads that mirror the city at night, headlight beams, lightning, rain on the screen |
-| Driving | Hundreds of cars, weighty handling, deep damage | Sedan, van, taxi, boat, dents, smoke, fire, smooth at any frame rate (physics interpolation), faster cars are harder to hit | D+ | 8+ car models, body roll, handbrake slides, skid marks, tire smoke |
-| Combat and police | Cover, a weapon wheel, ragdolls, flanking SWAT, helicopters | 6 guns, armour, stars, roadblocks | D- | Cover, a weapon wheel, ragdolls, cops on foot that flank, a helicopter at 4 stars |
-| Story | A long voiced story, cutscenes, two leads | 15 missions, 3 heroes, phone calls, intros, an epilogue | D+ | Animated cutscenes at key beats, text-to-speech one-liners, a heist that uses all three |
-| Map | Leonida, hand built, dense interiors | The real Lower Mainland, 24 towns, two walk-in landmarks, five kinds of walk-in store | C- scale, F detail | 10 interiors downtown, building heights from LiDAR, a skyline you see from everywhere |
-| Stability | Ships at 30 fps on PS5 with some drops | 7 ms frames headless, every mission played in CI, zero engine errors gated, signed and notarized Mac build, C++ hot paths started (vvcore) | B+ | No stuck spots in a full demo run, a frame budget gate on a real GPU in CI |
+| Light and weather | Ray-traced light, storms, wet streets | HD renderer with contact shadows and reflections, street lamps that light the road and people, warm varied windows | D+ | Robson at night in the rain passes for a console game in a still |
+| Surfaces | Scanned everything | Drawn by math, no photos in them yet | F | Asphalt, brick, concrete, grass and roofs are all photo scans |
+| Map | Leonida, hand built | The real Lower Mainland, 24 towns, the real mountains, 5,000 building heights measured by the city | B- | Every downtown tower has its real height and a facade that looks like itself |
+| Crowds | 100+ people, about 1,000 animations | 32 walkers, 10 looks | F | 60+ on a busy block, 20+ looks, 8 idle scenes |
+| People react | They film you and call it in | Witnesses call it in, a cop who sees it is instant, people film and flee | C- | They talk about it, and remember you |
+| A world that runs itself | Street events everywhere | Street scenes stage themselves near you | D | One every 2 to 4 minutes, 12 kinds |
+| Media | A full phone and social feed | A feed that posts what you did | D | Texts, talk radio that names what you did, selfies |
+| Characters | Scanned faces, hair, cloth | Four heroes, one set of clips, still faces | F | Blinks, mouths that move, our own run and turn set |
+| Driving | Hundreds of cars, real weight | 4 vehicles, dents, smoke, fire | D | 8+ models, body roll, handbrake slides, skid marks, wheels that turn |
+| Combat and police | Cover, wheel, ragdolls, SWAT, helicopters | 6 guns, armour, stars, roadblocks | D- | Cover, a weapon wheel, ragdolls, cops on foot that flank, a helicopter at 4 stars |
+| Story | A long voiced story | 19 missions, 4 heroes, phone calls | D+ | Real cutscenes and voices |
+| Make your own | None at launch | Write a mission in plain lines (beta) | A | Scan yourself in, share missions |
+| Interiors | Dozens, dense | 2 landmarks, 5 kinds of store | D- | 10 interiors downtown |
+| Loading | A console with a fast drive | About 5 s, but the first launch builds shaders | C | Under 5 s, first launch included |
 
-### Gaps from a peer build (Enigma, "Claude Fable 5.2: I Forced AI to Build GTA 6", Dec 12)
-His Unreal build has things we don't. Patched the same day: panels that fly off in a crash, brass from every shot.
-Still missing, slotted into the majors below:
-- 6.0: a phone with texts, a camera with selfies, and a social feed that posts your crashes and chases.
-- 6.0: voiced heroes and walkers (now on-screen lines only).
-- 8.0: melee (bat, fists, takedowns from behind), a car that stops driving once the engine is gone, reload and hold animations per gun.
-- 9.0: a dog that follows you, animals in parks, idle scenes (workers on a break, people chatting), a club with dancers inside.
-- 9.0: car tuning at the respray (paint, wheels, neon), not just colour and armour.
-- 10.0: a bank heist with guards, a cashier, a vault and a getaway.
+## The path, in order
+Each step ships when its test passes on a film from the real game. The loop takes the top open item.
+
+1. **Tonight (2026-12-30): looks.** HD renderer, lamps, real mountains, real heights: done, being checked. Then photo-scanned surfaces, more traffic and people, new loading, opening and menu art shot in the game, first launch in seconds, a new trailer.
+2. **Tonight, last: Unreal.** Clear the disk to about 100 GB, rebuild one downtown block in Unreal 5, and put the same street next to Godot's. Move only if the difference is worth rebuilding the game.
+3. **Cars with weight.** Body roll, handbrake slides, skid marks, wheels that turn, windshields you see through, 8+ models. The most-used system in the game, so it goes before crowds.
+4. **Crowds.** 60+ walkers, pooled instead of built on the spot, 20+ looks, idle scenes at real bus stops, patios and benches.
+5. **Fights and chases.** Cover, a weapon wheel, ragdolls, cops on foot who flank, a helicopter at 4 stars.
+6. **Faces and voices.** Blinks, moving mouths, voiced lines, talk radio about you, texts. Scan yourself in (beta), kept on your device.
+7. **Downtown by hand.** The 20 towers and corners locals know, each with its own facade, and 10 interiors.
+8. **The heist.** Guards, a vault, a getaway, all four heroes, real cutscenes.
+9. **Ship it.** Mac App Store, iPhone and iPad, Steam, then the rest. Parody names on every real brand first.
+
+### Next, one by one
+- [ ] Photo-scanned surfaces.
+- [ ] New loading, opening and menu art from the game. No cartoons, no old renders.
+- [ ] Shaders built before release, so the first launch takes seconds.
+- [ ] HD on by default on strong Macs and PCs, with a switch in Settings.
+- [ ] A drive through Brookswood, filmed.
+- [ ] New trailer.
+- [ ] Unreal side by side.
 
 ## Timeline
 Every version, shipped and planned, with a date. Dates after today (2026-12-12) assume the loop keeps its pace: 5.0 went from 3 missions to 15 in four days. One theme per major, and a major ships when a player would notice the leap in the first ten minutes. Point releases (5.1, 5.2) ship whenever a batch of fixes is green. Every release is in the [changelog](CHANGELOG.md).
@@ -57,17 +82,6 @@ Every version, shipped and planned, with a date. Dates after today (2026-12-12) 
 | 3.0 | Dec 10, 2026 | A living city: day and night, rain, traffic lights, 8 walker looks, highway lights and signs |
 | 4.0 | Folded into 5.0 | Money and shops: gun store, armour, respray, robberies, clothes, safehouses |
 | 5.0 | Dec 12, 2026 | The story: 15 missions for three heroes, foot chases, boats, the SkyTrain race, Dad drives the finale; a signed, notarized Mac DMG |
-
-### Planned to 10.0
-| Version | ETA | Theme | What ships |
-|---|---|---|---|
-| 5.1 | Dec 2026 | Getting around | GPS to any town (T on the big map), bumpers and bonnets that fly off, brass from every shot, smooth driving at any frame rate |
-| 5.2 | Dec 2026 | Faster | City building in C++ (vvcore) for quicker loads, a lighter download, a map of the whole region |
-| 6.0 | Jan 2027 | A city that notices | Walkers who film you and call it in, street events, talk radio about you, a phone with texts, a camera and a social feed that posts your crashes, voiced lines |
-| 7.0 | Feb 2027 | Night and rain | Wet streets that reflect, storms, wind in the trees, faces that blink and talk on calls, hair |
-| 8.0 | Mar 2027 | Fights and chases | Melee (bat, fists, takedowns), cover, a weapon wheel, helicopters and SWAT, reload animations per gun, cars that die with their engine |
-| 9.0 | Apr 2027 | Crowds and cars | 60+ walkers with idle scenes, a dog that follows you, animals in the parks, a club with dancers, 8+ car models, tuning (paint, wheels, neon) |
-| 10.0 | May 2027 | Heists, then ship it | A bank heist with guards, a vault and a getaway; story to C; Steam page; controllers; the A+ trailer |
 
 ### 11 to 20: every screen, done right (2027)
 | Version | ETA | What ships |
@@ -103,26 +117,6 @@ The Unreal build (`docs/tech/unreal.md`). Build in the editor without Play; QA o
 - Package with `sh unreal/package.sh` with the editor closed. Done when it prints `packaged:` and the `.app` exists.
 - QA the packaged `.app` with `sh unreal/qa_app.sh`, which launches it with `-autoplay`. Done when `Saved/Autoplay/result.txt` has a `PASS` line with a timestamp. It can't pass yet: `unreal/autoplay.dsl` is still a draft and must be applied to `BP_ThirdPersonCharacter` in the editor first (see `docs/tech/unreal.md`).
 
-## Next, in order (the loop takes the top item)
-Now (2026-12-12): a trailer at A+ from fresh CI takes; the stability pass (stuck spots the demo bot snaps out of, the last headless engine error). Then 6.0, in this order: walker reaction states (flee, cower, film, call), witnesses (stars land on a finished call or a cop's sight), the street director, talk radio with news about you, a phone feed. The older list below stays for reference; items it shares with the GTA VI table move up with it.
-0. Every screen (2.17), in progress 2026-12-10: touch controls are in (`godot/scripts/touch.gd`). Left: the iPhone app past its loading screen (2026-12-10: the CI simulator, on Apple's software renderer, still shows LOADING at 4 min while headless boot reaches the intro in 5.4 s; `boot <step> ms` prints now show where it stalls) (the cloud simulator run in `.github/workflows/ios.yml` pulls the Godot log), then on a real iPhone through TestFlight; the native game in the browser at `/native/` (`tools/web_native.sh`, Worker stitching) tested on desktop and phone; the landing page offers it. QA each platform with video until it grades A+.
-From the two gap reports of 2026-12-09 (`docs/research/gameplay.md`, `docs/research/visuals.md`), merged with what was already queued.
-1. Autopilot benchmark at A+ over a full Vancouver to Brookswood run, then a player autopilot hotkey with a speed setting.
-2. Enterable landmarks: Waterfront Station hall, then a walkable Science World (see `docs/research/aaa.md`, item 12).
-2b. From the AAA research: land-use ground mask, light poles and sign gantries on freeways, raised overpasses, building heights from Overture or LiDAR, engine audio layers and zone ambience, a North Shore elevation mesh.
-3. Witnesses and police sight cones: stars land only when someone calls it in or a cop sees it; cones on the radar. 3.0 starts here.
-4. Traffic lights that cars obey, and traffic that panics at gunfire.
-5. Walker states and scenario spots (sit, phone, smoke, wait at the bus stop), plus 8 or more walker models (Quaternius CC0, Rocketbox MIT).
-6. Day and night (the facade shader already picks lit windows), rain with wet roads and lower grip.
-7. Road surface shader with crosswalks and kerbs; pitched house roofs, rooftop clutter, balconies and shop signs.
-8. Handling v2: slide, handbrake, body roll, spinning wheels, skid marks.
-9. Mission checkpoints and new steps (tail, escort, defend, switch); missions outside downtown.
-10. Shops (gun store, respray) and corner store and gas station robberies. 4.0 starts here.
-11. Scenery on the Highway 1 map, a regional skyline mesh so downtown shows from everywhere, a real elevation mesh for the mountains.
-12. The real trailer (marks work), and Godot QA in CI on Linux.
-13. The story (5.0), in progress 2026-12-11: the ten missions in `docs/design/story.md`, in order per hero. Built: Genius Bar, Burrard Bridge, Launch Party (Joshua), Dad's Hard Drive, Repo, Seagull Season (Brian), No Pay, No Door, Sliding Doors (Ben). Rainy Day (the finale, with the switch step), Expo Line (the SkyTrain and the race step), False Creek (boats), Demo Day, Spring Tension, Smart Garage, Door Hangers (Ben's fourth: 15 missions). Mom calls in every mission; every job opens on a letterboxed intro with its giver on the phone. Hold steps can raise a parkade door (Sliding Doors); a rain mission holds its rain; heroes have one-liners (taking a car, stars, losing the cops); a pass shows a results line (time, retries, story count); the finale ends on an epilogue; foot chases (Expo Line, Door Hangers); Rainy Day's passenger-seat ride (an AI driver on the GPS route). Next: the 5.0.0 release.
-Proposed order of majors from the research: 3.0 a city that notices, 4.0 money, 5.0 fights and chases, 6.0 story, 7.0 getting around, 8.0 heists, 9.0 online, 10.0 ship it.
-
 ## Known issues
 - Joshua's Genius Bar demo bot sometimes circles in the chase until it reaches 4 stars and gets booked (the mission itself is fine by hand). Fix the bot's chase steering.
 - Joshua's Genius Bar chase is flaky in the scripted demo (the target sometimes gets away).
@@ -147,8 +141,6 @@ See `docs/LOOP-HANDOFF.md` for the restart prompt and how to test. Every change 
 - [ ] (Note "Vancouver vice", screenshot of a session reply, `notes/attachments/2026-12-13/24085-1.png`) Architecture audit: the game builds each whole town from raw map data on the main thread at every load, which is why loading freezes and the iPhone gets stuck. Fixes, in order: (1) pre-build towns at export time, loads 5 to 10x faster, smaller web download, the likely iPhone fix; (2) share vertices between triangles in generated meshes, roughly 10 to 20% more fps; (3) merge the road layers, about 200 fewer draw calls; (4) split street furniture and trees into proper distance chunks. The session said both reports were going into docs/; check they did.
 - [ ] (Note) "Game glitches and keeps falling through floor."
 - [ ] (Note) Wheels don't turn. They need a turning animation.
-- [x] (Note) Ben's hat is still wrong: it sits over his eyes. New cap model and fit, 2026-12-24; check any change with `tools/hat_check.py`.
-- [x] (Note) You can drive on water. You shouldn't be able to. The shore stops your car now (`city.open_water`, checked by `_qa_shore`).
 - [ ] (Note) Flying through the windshield happens too easily. Only above about 50 mph.
 - [ ] (Note) M opens the map and it still doesn't show the Lower Mainland. The whole Lower Mainland should be mapped and drivable, out to Brookswood and beyond.
 - [ ] (Note) A little more traffic on the road.

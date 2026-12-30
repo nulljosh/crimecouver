@@ -2,6 +2,8 @@
 
 A GTA-style game in the real Vancouver. Live at crimecouver.jaybulb.com, repo nulljosh/crimecouver.
 
+Read `SOUL.md` (what the game is) and `RULES.md` (what a change must obey) before touching the game.
+
 ## Run
 `cd site && python3 -m http.server 8765`, then open /play.html (main game) or /city.html (real streets, `?area=victoria|kits|langley`).
 

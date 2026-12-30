@@ -4,6 +4,7 @@ shader_type spatial;
 // Works in the mesh's own space (not UVs): angle round the ring picks a column, height in metres drives the fall.
 render_mode unshaded, cull_disabled, depth_draw_never, blend_mix, shadows_disabled;
 uniform float amount = 0.0;
+uniform float flake = 0.0;      // 1: snow, slow round flakes in place of streaks
 uniform float speed = 9.0;        // metres per second
 uniform float cols = 220.0;       // columns round the ring
 uniform float height = 22.0;      // the mesh's height, for the fade at its ends
@@ -14,12 +15,20 @@ void fragment() {
 	float a = atan(lp.x, lp.z) / 6.2831853 + 0.5;
 	float c = floor(a * cols);
 	float r = h(c);
-	float period = mix(4.0, 7.0, r);                                                 // metres between drops in a column
+	float period = mix(2.6, 4.6, r);                                                 // metres between drops in a column
 	float y = fract((lp.y + TIME * speed * (0.85 + r * 0.3)) / period + r * 7.0);     // y grows upward, so + time falls
-	float streak = smoothstep(0.0, 0.015, y) * (1.0 - smoothstep(0.015, 0.16, y));    // bright head at the bottom, a tail above
+	float streak = smoothstep(0.0, 0.02, y) * (1.0 - smoothstep(0.015, 0.09, y));    // bright head at the bottom, a tail above
 	float thin = 1.0 - smoothstep(0.03, 0.12, abs(fract(a * cols) - 0.5));  // hairlines: wider read as sticks on film
 	float on = step(1.0 - amount * 0.85, h(c + 31.7));                                 // more columns rain as it gets heavier
 	float ends = smoothstep(0.0, 0.15, lp.y / height + 0.5) * smoothstep(1.0, 0.85, lp.y / height + 0.5);
 	ALBEDO = vec3(0.78, 0.82, 0.88);
-	ALPHA = streak * thin * on * 0.38 * ends;
+	ALPHA = streak * thin * on * 0.24 * ends;
+	if (flake > 0.5) {
+		float fall = mix(0.9, 1.7, r);
+		float fy = fract((lp.y + TIME * (0.8 + r * 0.7)) / fall + r * 7.0);
+		float sway = sin(TIME * 1.3 + r * 40.0 + lp.y * 1.7) * 0.25;
+		vec2 d = vec2((fract(a * cols) - 0.5 - sway) * 6.2831853 * length(lp.xz) / cols, (fy - 0.5) * fall);
+		ALBEDO = vec3(0.95, 0.96, 1.0);
+		ALPHA = (1.0 - smoothstep(0.012, 0.028, length(d))) * on * ends * 0.85;
+	}
 }

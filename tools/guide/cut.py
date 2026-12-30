@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Cuts the let's play: Sarah talks over the takes reel.yml films (its lp-* clips), with her face cam and captions.
+"""Cuts the let's play: Sarah, Joshua, Dad and Ben talk over the takes reel.yml films (its lp-* clips), with whoever's talking on the face cam, and captions.
 
   uv run --with numpy --with pillow tools/guide/cut.py FOOTAGE [OUT] [--draft]
 
@@ -48,7 +48,7 @@ if "--marks" in sys.argv:  # what there is to cut on
 # --- Every line: how long it runs and which pieces of film it gets ---
 lines, segs, clock = [], [], 0
 for line in script:
-    voice = here / "voice" / f"{line['id']}.mp3"; said = seconds(voice)
+    voice = next((p for x in (".m4a", ".wav", ".mp3") if (p := here / "voice-real" / f"{line['id']}{x}").exists()), here / "voice" / f"{line['id']}.mp3")  # a real recording beats the generated one; said = seconds(voice)
     wait, after = line.get("wait", .15), line.get("after", .5)
     n = round((wait + said + after) * FPS); shots = line["shots"]; whole = sum(s[4] if len(s) > 4 else 1 for s in shots); left = n
     for k, s in enumerate(shots):
@@ -57,7 +57,7 @@ for line in script:
         if take not in films: sys.exit(f"{line['id']}: no take {take} in {foot}")
         if ev and (ev not in marks.get(take, {}) or len(marks[take][ev]) <= (nth if nth >= 0 else -nth - 1)): sys.exit(f"{line['id']}: {take} has no {ev} #{nth}")
         at = max(0.0, (marks[take][ev][nth] if ev else 0.0) + off)
-        if at + frames / FPS * speed > seconds(films[take]) + .5: sys.exit(f"{line['id']}: {take} ends before {at + frames / FPS * speed:.1f} s")
+        at = max(0.0, min(at, seconds(films[take]) - frames / FPS * speed))  # a short take starts earlier; past that its last frame holds
         segs.append(dict(take=take, at=at, frames=frames, speed=speed, zoom=zoom, gain=line.get("game", .5)))
     lines.append(dict(line, start=clock, wait=wait, said=said, frames=n, voice=voice)); clock += n
 END = round(3.0 * FPS); total = clock + END
@@ -148,23 +148,25 @@ for l in lines:
 stamp = lambda f: "%02d:%02d:%06.3f" % (f / FPS // 3600, f / FPS // 60 % 60, f / FPS % 60)
 (out / "letsplay.vtt").write_text("WEBVTT\n\n" + "".join(f"{stamp(a)} --> {stamp(b)}\n{r}\n\n" for a, b, r in cues))
 
-# --- The band along the bottom: captions in the middle, Sarah's cam on the right ---
+# --- The band along the bottom: captions in the middle, whoever is talking on the right ---
 BH = round(H * .34); M = round(H * .033); CS = round(H * .24); R = round(CS * .1)
-cap_font = plain_font(round(H * .037)); tag_font = ImageFont.truetype(str(root / "site/fonts/anton.woff2"), round(H * .026))
-face = Image.open(root / "site/img/crew-sarah.jpg").convert("RGB").crop((95, 55, 505, 465))
+cap_font = plain_font(round(H * .037)); tag_font = ImageFont.truetype(str(root / "brand/Seawall.ttf"), round(H * .026))
 shape = Image.new("L", (CS, CS), 0); ImageDraw.Draw(shape).rounded_rectangle((0, 0, CS - 1, CS - 1), R, fill=255)
 STEPS = 12
-cams = []
-for k in range(STEPS + 1):  # the same picture a little closer and a little higher the louder she is: a face cam that nods along
-    e = k / STEPS; size = round(CS * (1.04 + .07 * e)); big = face.resize((size, size), Image.LANCZOS)
-    x = (size - CS) // 2; y = min(size - CS, round((size - CS) * .5 + CS * .035 * e))
-    cam = Image.new("RGBA", (CS, CS)); cam.paste(big.crop((x, y, x + CS, y + CS)), (0, 0)); cam.putalpha(shape)
-    ring = tuple(round(PAPER[c] + (GOLD[c] - PAPER[c]) * e) for c in range(3))
-    dr = ImageDraw.Draw(cam); wide = max(3, round(H * .0045)); dr.rounded_rectangle((0, 0, CS - 1, CS - 1), R, outline=ring + (255,), width=wide)
-    tw = round(dr.textlength("SARAH", font=tag_font)); th = round(H * .036); pad = round(H * .011)
-    dr.rounded_rectangle((wide + pad // 2, CS - wide - pad // 2 - th, wide + pad // 2 + tw + pad * 2, CS - wide - pad // 2), round(th * .28), fill=NIGHT + (235,))
-    dr.text((wide + pad // 2 + pad, CS - wide - pad // 2 - th / 2), "SARAH", font=tag_font, fill=PAPER + (255,), anchor="lm")
-    cams.append(cam)
+cams = {}
+for who in ["Sarah", "Joshua", "Dad", "Ben"]:
+  face = Image.open(root / f"site/img/crew-{who.lower()}.jpg").convert("RGB"); name = who.upper(); cams[who] = []
+  for k in range(STEPS + 1):  # the same picture a little closer and a little higher the louder she is: a face cam that nods along
+      e = k / STEPS; size = round(CS * (1.04 + .07 * e)); big = face.resize((size, size), Image.LANCZOS)
+      x = (size - CS) // 2; y = min(size - CS, round((size - CS) * .5 + CS * .035 * e))
+      cam = Image.new("RGBA", (CS, CS)); cam.paste(big.crop((x, y, x + CS, y + CS)), (0, 0)); cam.putalpha(shape)
+      ring = tuple(round(PAPER[c] + (GOLD[c] - PAPER[c]) * e) for c in range(3))
+      dr = ImageDraw.Draw(cam); wide = max(3, round(H * .0045)); dr.rounded_rectangle((0, 0, CS - 1, CS - 1), R, outline=ring + (255,), width=wide)
+      tw = round(dr.textlength(name, font=tag_font)); th = round(H * .036); pad = round(H * .011)
+      dr.rounded_rectangle((wide + pad // 2, CS - wide - pad // 2 - th, wide + pad // 2 + tw + pad * 2, CS - wide - pad // 2), round(th * .28), fill=NIGHT + (235,))
+      dr.text((wide + pad // 2 + pad, CS - wide - pad // 2 - th / 2), name, font=tag_font, fill=PAPER + (255,), anchor="lm")
+      cams[who].append(cam)
+speaker = [l.get("who", "Sarah") for l in lines for _ in range(l["frames"])]
 caps = {}
 
 
@@ -188,7 +190,7 @@ def band():
     for f in range(total):
         if f >= clock: yield empty; continue
         img = Image.new("RGBA", (W, BH)); words = said_at.get(f)
-        img.alpha_composite(cams[round(float(smooth[f]) * STEPS)], (W - CS - M, BH - CS - M))
+        img.alpha_composite(cams[speaker[f]][round(float(smooth[f]) * STEPS)], (W - CS - M, BH - CS - M))
         if words:
             pill = caption(words); img.alpha_composite(pill, ((W - pill.width) // 2, BH - M - pill.height))
         yield img.tobytes()

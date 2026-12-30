@@ -17,15 +17,25 @@ const SPOTS := [
 	["skyline", [-150, 45, 1500], [-150, 40, 500], 16.5],             # over False Creek
 	["robson_night", [-92, 1.75, 203], [-300, 6, 8], 21.5],
 ]
+const BROOKSWOOD := [  # --area brookswood
+	["street200", [-26, 1.75, -520], [-18, 4, -640], 13.0],           # 200 Street, north of the shops
+	["side", [-473, 1.75, 215], [-468, 2.5, 150], 13.0],              # 198 Street, houses both sides
+	["homes", [-466, 1.75, 185], [-490, 2.5, 160], 13.0],             # one front yard, close
+	["avenue", [380, 1.75, -799], [470, 3, -797], 13.0],              # 44A Avenue
+	["plaza", [-85, 1.75, -45], [-131, 3, -80], 13.0],                # Brookswood Plaza's shopfronts
+	["village", [-20, 1.75, -95], [15, 3, -65], 13.0],                # across 200 Street to the Village
+	["above", [-520, 60, 330], [-440, 0, 150], 13.0],
+]
 var main: Node
 var todo: Array = []
 var cam: Camera3D
 var frames := 0
+var wait := 0.0
 
 func _ready() -> void:
 	var args := OS.get_cmdline_user_args(); var i := args.find("--only")
 	var only: PackedStringArray = args[i + 1].split(",") if i >= 0 and i + 1 < args.size() else PackedStringArray()
-	for s in SPOTS:
+	for s in (BROOKSWOOD if "brookswood" in args else SPOTS):
 		if only.is_empty() or s[0] in only: todo.append(s)
 	cam = Camera3D.new(); cam.fov = 62.0; cam.far = 4000.0; add_child(cam)
 
@@ -52,6 +62,7 @@ func _process(_dt: float) -> void:
 	if todo.is_empty(): print("STREETS done"); get_tree().quit(0); set_process(false); return
 	var s: Array = todo[0]; frames += 1
 	if frames == 1:
+		wait = 6.0
 		var a := Vector3.ZERO; var b := Vector3.ZERO
 		if s[1].is_empty(): var f := _front(); a = f[0]; b = f[1]
 		else: a = Vector3(s[1][0], s[1][1], s[1][2]); b = Vector3(s[2][0], s[2][1], s[2][2])
@@ -61,7 +72,8 @@ func _process(_dt: float) -> void:
 		main.player.global_position = Vector3(at.x, 0.2, at.y); main.player.velocity = Vector3.ZERO  # behind the camera, so the street fills with people and cars
 		main.clock = s[3]; main._daylight(s[3]); main.city.near(Vector2(a.x, a.z))
 	cam.current = true
-	if frames < 24: return  # chunks stream in, shadows and the sky's probe settle
+	wait -= _dt
+	if frames < 24 or wait > 0.0: return  # chunks stream in, shadows and the sky's probe settle, people and cars turn up
 	get_viewport().get_texture().get_image().save_png(main.qa + "_%s.png" % s[0])
 	print("STREETS %s draws %d tris %d vram %.1f MB buffers %.1f MB" % [s[0], Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME),
 		Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0, Performance.get_monitor(Performance.RENDER_BUFFER_MEM_USED) / 1048576.0])

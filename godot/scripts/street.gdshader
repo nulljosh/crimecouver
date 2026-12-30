@@ -7,6 +7,7 @@ shader_type spatial;
 // only the world-space part may show); 2 sidewalk; 3 path; 4 kerb stone. UV2.y: half width + 32 * lanes + 512 * marks.
 uniform float fine = 1.0;   // 0 on the low preset and phones: no grain, cracks, joints or ironwork
 #include "res://scripts/light.gdshaderinc"
+#include "res://scripts/scan.gdshaderinc"
 varying vec3 wp;
 
 void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; NORMAL = vec3(0.0, 1.0, 0.0); }
@@ -71,7 +72,7 @@ void fragment() {
 			}
 		}
 		if (close > 0.01) {
-			c *= 1.0 + close * 0.26 * (h2(floor(p * 34.0)) - 0.5);
+			c *= 1.0 + close * (1.0 - scans) * 0.26 * (h2(floor(p * 34.0)) - 0.5);
 			float a = abs(vnoise(p * 0.38 + 2.2 * vec2(vnoise(p * 0.9), vnoise(p * 0.9 + 40.0))) - 0.5);
 			c *= 1.0 - 0.3 * close * (1.0 - smoothstep(0.002, 0.007, a)) * smoothstep(0.56, 0.7, vnoise(p * 0.07 + 11.0)) * smoothstep(0.4, 0.6, vnoise(p * 0.8 + 3.0));   // cracks, broken up so they never close into rings
 		}
@@ -116,7 +117,7 @@ void fragment() {
 			float jw = max(line(abs(fract(b + 0.5) - 0.5) * 1.2, 0.009, fs), line(abs(fract(a + 0.5) - 0.5) * 1.1, 0.009, fx));
 			c *= 1.0 - 0.5 * jw;
 			c *= 1.0 - 0.25 * close * step(0.93, h2(floor(p * 7.0))) * step(length(fract(p * 7.0) - 0.5), 0.22);   // gum
-			c *= 1.0 + close * 0.14 * (h2(floor(p * 40.0)) - 0.5);
+			c *= 1.0 + close * (1.0 - scans) * 0.14 * (h2(floor(p * 40.0)) - 0.5);
 		}
 		c *= 1.0 - 0.20 * smoothstep(0.5, 0.85, vnoise(p * 0.9));   // damp and dirt
 		if (walk > 0.5) {
@@ -126,6 +127,12 @@ void fragment() {
 			c *= 1.0 - 0.6 * (1.0 - smoothstep(0.0, 0.03 + fx, e));   // the kerb's face, in shade
 		}
 	} else c = vec3(0.25, 0.255, 0.26) * (0.85 + 0.2 * big);
+	if (scans > 0.0) {  // real asphalt and concrete under the paint
+		vec3 sb; float walk2 = step(1.5, kind); vec3 g = scan2(p / mix(1.7, 2.6, walk2), walk2 > 0.5 ? PAVING : ASPHALT, smoothstep(0.35, 0.65, vnoise(p * 0.31)), sb);
+		c *= mix(vec3(1.0), g, walk2 > 0.5 ? 0.9 : 1.0); rough = clamp(rough + (sb.z - 0.75) * 0.5, 0.3, 1.0);
+		sb.xy *= 1.0 - 0.8 * wet * smoothstep(0.35, 0.7, vnoise(p * 0.13 + 5.0) * 0.7 + vnoise(p * 0.7) * 0.3);   // puddles lie flat
+		NORMAL = normalize((VIEW_MATRIX * vec4(sb.x * 0.8, 1.0, -sb.y * 0.8, 0.0)).xyz);
+	}
 	if (wet > 0.01) {  // rain: darker, and shining where water stands
 		float pool = smoothstep(0.35, 0.7, vnoise(p * 0.13 + 5.0) * 0.7 + vnoise(p * 0.7) * 0.3);
 		c *= mix(1.0, 0.62, wet); rough = mix(rough, mix(0.55, 0.12, pool), wet);

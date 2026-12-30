@@ -5,6 +5,7 @@ shader_type spatial;
 // (one byte per 10 m or so), so the ground between a sidewalk and a shop is concrete and not lawn.
 render_mode specular_schlick_ggx;
 #include "res://scripts/light.gdshaderinc"
+#include "res://scripts/scan.gdshaderinc"
 uniform vec3 lush = vec3(0.25, 0.33, 0.18);
 uniform vec3 dry = vec3(0.37, 0.39, 0.25);
 uniform vec3 dirt = vec3(0.33, 0.30, 0.25);
@@ -41,6 +42,10 @@ void fragment() {
 		c *= 1.0 + 0.12 * (vnoise(p * 9.0) - 0.5) * (1.0 - smoothstep(10.0, 40.0, dist));
 		c *= 1.0 - 0.18 * smoothstep(0.5, 0.85, vnoise(p * 0.8));
 		col = mix(col, c * (1.0 - 0.35 * wet), slabs);
+	}
+	if (scans > 0.0) {
+		vec3 sb; vec3 g = scan2(p / mix(1.9, 2.6, step(0.5, slabs)), slabs > 0.5 ? PAVING : GRASS, smoothstep(0.35, 0.65, vnoise(p * 0.23)), sb);
+		col *= g; NORMAL = normalize((VIEW_MATRIX * vec4(sb.x * 0.9, 1.0, -sb.y * 0.9, 0.0)).xyz);
 	}
 	col = toned(col);
 	ALBEDO = col; EMISSION = bounced(col, 1.0) * 0.6;
