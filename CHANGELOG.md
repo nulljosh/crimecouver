@@ -2,6 +2,12 @@
 
 All the releases, newest first. Every version is tagged on GitHub with builds attached.
 
+## 6.1.1
+
+- Police on foot no longer get stuck behind their own car.
+- In the browser, people keep appearing and your own missions find every street once the whole city has loaded.
+- The Mac installer builds again.
+
 ## 6.1.0: Brookswood
 Fixed: dying or getting booked while walking up to a car could leave you invisible.
 New: the Orchard Store is a real glass store at Howe and Georgia. Break the door and clear the tables (After Hours).

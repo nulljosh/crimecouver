@@ -34,6 +34,7 @@ var playing := false
 var _over := 0.0
 
 func build(d: Dictionary) -> void:
+	names.clear(); streets.clear()  # called again when the whole city takes over in a browser
 	for b in d.get("buildings", []):
 		if b.get("n", "") != "" and b.p.size() > 0: _name(b.n, Vector2(b.p[0][0], b.p[0][1]))
 	for p in d.get("pois", []): if p.size() > 3: _name(p[3], Vector2(p[0], p[1]))

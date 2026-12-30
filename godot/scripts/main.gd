@@ -2352,10 +2352,11 @@ func _qa_officers(check: Callable) -> void:
 			if A.wanted == 0 or not A.peds.has(o) or not is_instance_valid(o.node): break
 			A.wanted = 2; player.punch_t = 0.0; A._officer(o, o.node, 0.05)
 		check.call(A.wanted == 0 and A.cops.is_empty(), "he runs %.0f m to you and books you%s" % [far, "" if A.wanted == 0 else " (still %d stars, %.1f m off)" % [A.wanted, o.node.global_position.distance_to(player.global_position) if is_instance_valid(o.node) else -1.0]])
-	player.global_position = p0; A.wanted = 3; A.cop_t = 999.0
+	player.global_position = Vector3(me.x, 0, me.y); A.wanted = 3; A.cop_t = 999.0  # back in the road: the booking took you to the station
 	var cr2: Dictionary = A._cruiser(me + dir * 9.0); A.cops.append(cr2); A._officers(0.05); var o2 = cr2.get("officer"); var s0: int = A.shots_at_hero
 	if o2 != null: for i in 80: A._officer(o2, o2.node, 0.05)
 	check.call(o2 != null and A.shots_at_hero > s0, "at three stars officers on foot shoot (%d)" % (A.shots_at_hero - s0))
+	player.global_position = p0
 	for c in A.cops: c.node.queue_free()
 	A.cops.clear(); for q in A.peds.duplicate(): if q.role == "cop": A.peds.erase(q); q.node.queue_free()
 	A.wanted = 0; A.heat = 0; A.cop_t = 0.0; A.car = car0; player.global_position = p0; health = 100.0; cash = c0

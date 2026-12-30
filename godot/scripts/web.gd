@@ -172,7 +172,7 @@ func grow() -> void:
 		Traffic.sig_add(mp.astar, j, cells, c)
 	Slice.stop()
 	while _busy(): await get_tree().process_frame
-	_swap(c, p, l, s, mp, cells); growing = false; grown = Time.get_ticks_msec() - t0
+	_swap(c, p, l, s, mp, cells); m.maker.build(d); growing = false; grown = Time.get_ticks_msec() - t0
 	print("whole city up in ", grown, " ms, longest frame ", int(rough * 1000.0), " ms"); stage("whole city")
 
 ## Not while the camera is crossing to another hero, or he is in a shop: its room and its counter belong to the old streets.

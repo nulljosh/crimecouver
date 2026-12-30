@@ -75,7 +75,7 @@ jobs:
           else
             echo "::warning::No Developer ID secrets: the DMG is ad-hoc signed, so macOS asks players to allow it in Privacy & Security"
           fi
-          hdiutil create -volname "Crimecouver" -srcfolder dmg -ov -format UDZO VancouverVice.dmg
+          hdiutil create -volname "Crimecouver" -size "$(( $(du -sm dmg | cut -f1) * 5 / 4 + 100 ))m" -srcfolder dmg -ov -format UDZO VancouverVice.dmg
           if [ -n "$ID" ]; then
             codesign --timestamp -s "$ID" VancouverVice.dmg
             echo "$ASC_KEY_P8" > $RUNNER_TEMP/key.p8
