@@ -3,6 +3,7 @@ extends CanvasLayer
 ## Look: full-screen pictures shot in the game, a heavy condensed wordmark (Seawall, our own face, tools/make_font.py), type
 ## on a shadow at the edge, a red TIP tag and a thin red bar. SeawallText for everything you read.
 
+const Pick := preload("res://scripts/engine_pick.gd")  # not the autoload's name: tools run with -s can't see autoloads
 const NIGHT := Color("#0c0d10")
 const ASPHALT := Color("#15171c")
 const CURB := Color("#25272d")
@@ -613,7 +614,7 @@ func settings_tab(tab: String) -> void:
 			pick.call("Quality", "quality", ["Low", "Medium", "High"], [0, 1, 2], true)
 			if OS.has_feature("pc") and RenderingServer.get_current_rendering_method() != "gl_compatibility":
 				g.add_child(_label("HD lighting", 18, PAPER, HORIZONTAL_ALIGNMENT_LEFT))
-				var hb := _button("On, turn off" if EnginePick.is_hd() else "Off, turn on", func(): EnginePick.set_hd(not EnginePick.is_hd()); OS.set_restart_on_exit(true, OS.get_cmdline_args()); main.quit_game())
+				var hb := _button("On, turn off" if Pick.is_hd() else "Off, turn on", func(): Pick.set_hd(not Pick.is_hd()); OS.set_restart_on_exit(true, OS.get_cmdline_args()); main.quit_game())
 				hb.tooltip_text = "Restarts the game"; hb.custom_minimum_size = Vector2(200, 36); g.add_child(hb)
 			pick.call("Render scale", "scale", ["Auto", "50%", "67%", "75%", "100%"], [0.0, 0.5, 0.67, 0.75, 1.0])
 			pick.call("Anti-aliasing", "aa", ["Off", "FXAA", "MSAA 2x", "MSAA 4x"], [0, 1, 2, 3])

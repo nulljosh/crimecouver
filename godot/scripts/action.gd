@@ -3,6 +3,7 @@ extends Node3D
 ## wanted stars, and the missions (a data table and one step runner, see MISSIONS). main.gd owns flow; this owns everything on the street.
 ## Demo/QA: set `auto` (a Dictionary of fake inputs) to drive it without a keyboard.
 
+const Pick := preload("res://scripts/engine_pick.gd")  # not the autoload's name: tools run with -s can't see autoloads
 const PEDS := ["res://assets/peds/ped_f.glb", "res://assets/peds/ped_m.glb", "res://assets/peds/ped_b.glb", "res://assets/peds/ped_s.glb", "res://assets/peds/ped_g.glb", "res://assets/peds/ped_j.glb", "res://assets/peds/ped_w.glb", "res://assets/peds/ped_t.glb"]  # made for the game (Higgsfield/Meshy/Rodin), same 24-bone rig as Joshua (tools/transfer_rig.py rigs a bare mesh)
 const PED_TOP := {"ped_f": "yellow", "ped_m": "grey", "ped_b": "olive"}  # the top ped.gdshader recolours per walker; the rest keep their own clothes
 const ANIMS := "res://assets/joshua.glb"   # peds borrow his walk, run and fall clips
@@ -25,7 +26,7 @@ static func busy_at(h: float) -> float:
 		var a: Array = HOURS[i]; var b: Array = HOURS[i + 1]
 		if h <= float(b[0]): return lerpf(a[1], b[1], (h - float(a[0])) / (float(b[0]) - float(a[0])))
 	return 0.6
-func busy() -> float: return busy_at(main.clock) * (1.75 if EnginePick.is_hd() and int(main.settings.quality) > 0 else 1.0)
+func busy() -> float: return busy_at(main.clock) * (1.75 if Pick.is_hd() and int(main.settings.quality) > 0 else 1.0)
 
 ## True if someone turning up at q would be seen doing it: in shot and close. A street that is still nearly empty (you
 ## just got here) fills regardless.

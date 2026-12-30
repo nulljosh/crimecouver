@@ -3,6 +3,7 @@ extends Node3D
 ## In game: Tab switches between Joshua and Dad, Esc pauses. Saves and settings live in user://.
 ## QA: Godot --path godot -- --qa /tmp/shot   (walks through intro, title, play and pause, writes _1.._6.png, quits)
 
+const Pick := preload("res://scripts/engine_pick.gd")  # not the autoload's name: tools run with -s can't see autoloads
 const HEROES := {
 	"Joshua": {"scene": "res://assets/joshua.glb", "ride": "golf", "at": Vector2(8, 16),
 		"anims": {"idle": "Idle", "walk": "Casual_Walk", "run": "Run_02", "jump": "Regular_Jump", "shoot": "Walk_Forward_While_Shooting_inplace"}},
@@ -2462,7 +2463,7 @@ func _qa_looks(check: Callable) -> void:  # the real mountains, lamps on every s
 	var seen := {}
 	for a: Dictionary in ui.ART: seen[a.tex] = ResourceLoader.exists(a.tex)
 	check.call(web != null or (seen.size() == ui.ART.size() and false not in seen.values()), "every menu picture is there, and none is used twice (%d)" % seen.size())
-	check.call(EnginePick.can_run_hd(16.0, true, false) and EnginePick.can_run_hd(32.0, false, true) and not EnginePick.can_run_hd(8.0, false, true) and not EnginePick.can_run_hd(16.0, false, false), "HD lighting starts on for strong computers only")
+	check.call(Pick.can_run_hd(16.0, true, false) and Pick.can_run_hd(32.0, false, true) and not Pick.can_run_hd(8.0, false, true) and not Pick.can_run_hd(16.0, false, false), "HD lighting starts on for strong computers only")
 
 func _qa_maker(check: Callable) -> void:
 	var A: Node3D = action; var M: Node = maker; A.end_mission(); A.wanted = 0
