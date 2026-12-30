@@ -22,7 +22,7 @@ static func can_run_hd(ram_gb: float, arm_mac: bool, own_card: bool) -> bool: re
 
 func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
-	if OS.has_feature("pc") and not "--qa" in args and is_hd() and not FileAccess.file_exists(VIDEO) and not "--rendering-method" in OS.get_cmdline_args():
+	if OS.has_feature("pc") and DisplayServer.get_name() != "headless" and not "--qa" in args and is_hd() and not FileAccess.file_exists(VIDEO) and not "--rendering-method" in OS.get_cmdline_args():
 		var hd := can_run_hd(OS.get_memory_info().get("physical", 0) / 1073741824.0, OS.get_name() == "macOS" and Engine.get_architecture_name() == "arm64", RenderingServer.get_video_adapter_type() == RenderingDevice.DEVICE_TYPE_DISCRETE_GPU)
 		set_hd(hd)
 		if not hd: OS.set_restart_on_exit(true, OS.get_cmdline_args()); get_tree().quit(); return
