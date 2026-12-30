@@ -2480,7 +2480,8 @@ func _qa_maker(check: Callable) -> void:
 	check.call(bad.errors.size() == 2 and "Line 2" in bad.errors[0] and "Canada Place" in bad.errors[0] and "Line 3" in bad.errors[1], "a line it can't read says which and why (%s)" % " ".join(bad.errors))
 	check.call(M.slug("../../save") == "save" and M.parse("pays $999999\nsteal a car").def.reward == M.MAX_PAY, "a mission's name can't leave its folder, and pay is capped")
 	var had: int = cash; var e: Array = M.play("title: QA\nMom: Hello.\nwait 1 second\nget 1 star\nlose the cops\npays $300\nending: Done.")
-	for k in 12: A._mission(0.1)
+	for k in 40:  # until the star lands: exactly enough ticks was one short when a step boundary fell badly
+		if A.wanted == 0: A._mission(0.1)
 	var starred: bool = A.wanted == 1; A.wanted = 0; A._mission(0.1); A._mission(0.1)
 	check.call(e.is_empty() and starred and A.mission.get("passed", false) and cash == had + 300 and not "QA" in str(A.done), "a mission you wrote plays start to finish and pays (%s, starred %s, passed %s, paid $%d)" % [str(e), starred, A.mission.get("passed", false), cash - had])
 	M.stop(); A.end_mission(); A.wanted = 0; A.banner_t = 0.0; ui.hang_up()
