@@ -72,6 +72,7 @@ func spawn(at_id: int) -> Dictionary:
 	c.c = _next(c.a, c.b)
 	var p := rail(c); var d := _dir(c)
 	c.h = atan2(-d.x, -d.y); n.global_position = Vector3(p.x, 0.0, p.y); n.rotation.y = c.h; action.smooth(n)
+	action.put_driver(n, randi() % action.PEDS.size())
 	cars.append(c)
 	return c
 
@@ -291,7 +292,7 @@ var last_ped = null  # the driver take() pulled out
 func take(c: Dictionary, role := "") -> Node3D:
 	cars.erase(c)
 	c.node.set_meta("tow", true)  # out of traffic for good: if it ends up stopped in a lane, action._populate tows it
-	var n: Node3D = c.node; var f := Vector2(-sin(c.h), -cos(c.h)); var side := _right(f) * -2.2  # driver's door, the left side
+	var n: Node3D = c.node; action.Driver.unseat(n); var f := Vector2(-sin(c.h), -cos(c.h)); var side := _right(f) * -2.2  # driver's door, the left side
 	var at := Vector2(n.global_position.x, n.global_position.z) + side
 	var ped: Dictionary = action.add_ped(at, role); last_ped = ped
 	ped.dir = (side + f * 0.5).normalized(); ped.speed = 4.5

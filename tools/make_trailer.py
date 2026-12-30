@@ -33,10 +33,10 @@ ACT2 = [("card-Joshua", "card", 0, 2.5, 3, "full", [(0, "JOSHUA", "big", .27, .7
         ("card-Dad", "card", 0, 2.5, 3, "full", [(0, "DAD", "big", .27, .74)]),
         ("card-Sarah", "card", 0, 2.5, 3, "full", [(0, "SARAH", "big", .27, .74)]),
         (None, "", 0, 0, 1, "", [(0, "You can", "small", .5, .5)]),
-        ("police", "start_Joshua", 0, 4.2, 2, "full", [(0, "DRIVE", "big", .5, .82)]),
-        ("Brian", "boom", 0, -2.6, 3, "full", [(0, "FIGHT", "big", .5, .84)]),
-        ("Brian", "step_kill", 0, 1.5, 3, "full", [(0, "RUN", "big", .5, .84)]),
-        ("Sarah", "step_chase", 0, 0.7, 2, "full", [(0, "STEAL", "big", .5, .84)]),
+        ("police", "start_Joshua", 0, 4.2, 2, "full", []),
+        ("Brian", "boom", 0, -2.6, 3, "full", []),
+        ("Brian", "step_kill", 0, 1.5, 3, "full", []),
+        ("Sarah", "step_chase", 0, 0.7, 2, "full", []),
         ("Boat", "step_drive_to", 1, 5.4, 4, "full", [(0, "or take", "small", .5, .08), (1, "THE BOAT", "big", .5, .26)]),
         ("Brookswood", "start_Brian", 0, 56.3, 4, "full", [(0, "all the way to", "small", .5, .08), (1, "BROOKSWOOD", "big", .5, .26)]),
         ("Brookswood", "start_Brian", 0, 79.0, 2, "full", [])]
@@ -74,6 +74,7 @@ if HAVE:  # a first cut from the takes that are in: a line whose take is missing
         act[:] = [SPARE[s[:2]] + s[4:] if s[0] and not take(s[0]) and s[:2] in SPARE and s[6] else s for s in act if not s[0] or take(s[0]) or (s[:2] in SPARE and s[6])]
     if not take("police"): ACT3.pop(0)  # "until" leads into the cops
 
+if len(marks("Boat").get("step_drive_to", [])) < 2: ACT2[:] = [s for s in ACT2 if s[0] != "Boat"]  # no boat on film: don't promise one over a car
 def length(path):
     r = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", path], capture_output=True, text=True)
     return float(r.stdout.strip() or 0)
@@ -104,8 +105,8 @@ def words(ws, beat):
     out = ""
     for k, (at, text, style, x, y) in enumerate(ws):
         f = os.path.join(TMP, f"w{abs(hash((text, style))) % 10**9}.txt"); open(f, "w").write(text)
-        font, size, col = (LIGHT, 44, "white") if style == "small" else (FONT, 176 if y < .8 else 84, "white" if style == "big" else RED)
-        if len(text) > 12 and style != "small": size = 150
+        font, size, col = (LIGHT, 44, "white") if style == "small" else (FONT, 112 if y < .8 else 72, "white" if style == "big" else RED)
+        if len(text) > 12 and style != "small": size = 104
         if len(text) > 30: size = 30
         out += (f",drawtext=fontfile={font}:textfile={f}:fontcolor={col}:fontsize={size}:shadowcolor=black@0.45:shadowx=0:shadowy={max(2, size // 40)}"
                 f":x=w*{x}-tw/2:y=h*{y}-th/2:enable='gte(t,{at * beat:.3f})'")

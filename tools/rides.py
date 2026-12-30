@@ -95,7 +95,7 @@ def cabin(screen, panes, rear, room, seats, floor):
         for y in (-.40, .40):
             box('seat', (x, y, floor + .16), (.50, .50, .16), TRIM, .05, 3); box('seat_back', (x + .27, y, floor + .48), (.14, .48, .62), TRIM, .05, 3, rot=Euler((0, .22, 0))); box('head', (x + .36, y, floor + .86), (.09, .26, .16), TRIM, .04, 3)
     box('dash', (screen[0] + .30, 0, screen[1] - .07), (.36, 1.35, .16), DARK, .05, 3)
-    ring = lathe('wheel', [(.165, -.012), (.185, 0), (.165, .012), (.150, 0), (.165, -.012)], TRIM, (0, 0, 0), 1); ring.rotation_euler = (0, 0, -math.pi / 2 + .001); ring.location = (seats[0] - .38, .40, screen[1] - .02)
+    ring = lathe('wheel', [(.165, -.012), (.185, 0), (.165, .012), (.150, 0), (.165, -.012)], TRIM, (0, 0, 0), 1); ring.rotation_euler = (0, 0, -math.pi / 2 + .001); ring.location = (seats[0] - .38, -.40, screen[1] - .02)
     b = GLASS.node_tree.nodes['Principled BSDF']; b.inputs['Alpha'].default_value = .30; GLASS.surface_render_method = 'BLENDED'
 
 def windows(screen, panes, rear):

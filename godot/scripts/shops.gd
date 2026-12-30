@@ -1,4 +1,5 @@
 extends Node3D
+const Driver := preload("res://scripts/driver.gd")
 ## Money and shops (4.0). Every town map has a gun store and a respray, and bodies drop a little cash.
 ## The gun store (a made-up chain) stands where the map has a real one, else a pawn shop, else a shopfront near the middle of town;
 ## its door ring sits on the sidewalk in front. Stand in the ring on foot and the counter opens: 1 to 6 buy,
@@ -751,7 +752,7 @@ func respray(n: Node3D) -> bool:
 			var v = n.get_meta(k)
 			if v is Node and is_instance_valid(v): (v as Node).queue_free()
 			n.remove_meta(k)
-	for m in n.find_children("*", "MeshInstance3D", true, false):  # dents out, scuffs off
+	for m in Driver.bodywork(n):  # dents out, scuffs off
 		if m.has_meta("orig"): m.mesh = m.get_meta("orig"); m.remove_meta("orig"); m.remove_meta("own")
 		for s in m.mesh.get_surface_count():
 			if m.has_meta("paint_%d" % s): m.remove_meta("paint_%d" % s)

@@ -8,6 +8,7 @@ const PED_TOP := {"ped_f": "yellow", "ped_m": "grey", "ped_b": "olive"}  # the t
 const ANIMS := "res://assets/joshua.glb"   # peds borrow his walk, run and fall clips
 const CAR := "res://assets/sedan.glb"
 const Wheels := preload("res://scripts/wheels.gd")
+const Driver := preload("res://scripts/driver.gd")
 const CAR_SCALE := 2.4
 const CAR_LIFT := 0.74        # sedan.glb's floor sits 0.308 below its origin
 const CAR_TURN := -PI / 2     # the sedan's nose points down -X
@@ -234,7 +235,7 @@ func _spawn_parked(me: Vector2) -> void:
 			return
 
 func paint(n: Node3D, col: Color) -> void:
-	for mi in n.find_children("*", "MeshInstance3D", true, false):
+	for mi in Driver.bodywork(n):
 		for i in mi.mesh.get_surface_count():
 			var bm = mi.mesh.surface_get_material(i)
 			if bm is StandardMaterial3D and not bm.resource_name in ["glass", "glass_clear", "cabin", "seat"]: bm = bm.duplicate(); bm.albedo_color = col; mi.set_surface_override_material(i, bm)
@@ -1046,18 +1047,32 @@ func use(quick := false) -> void:
 		else:
 			for o in [side, -side, -fw * (e.z + 0.9), fw * (e.z + 0.9)]:
 				if hero_fits(car.global_position + o): step = o; break
+		var animate: bool = not quick and (main.qa == "" or ((Engine.get_write_movie_path() != "" or _climb_qa()) and main.demo))
+		if animate and not boat and hero_fits(car.global_position - side): step = -side  # the driver's door
+		var left_side: bool = step == -side and not boat
+		var was := car
 		var out: Vector3 = car.global_position + step
 		var seat: Vector3 = car.global_position + step.normalized() * (step.length() - 1.0)  # the open door, just clear of the body
 		car = null; car_v = 0.0; _car_audio_off()
 		h.driving = false; h.speed_kick = 0.0
-		if not quick and (main.qa == "" or ((Engine.get_write_movie_path() != "" or _climb_qa()) and main.demo)):  # getting out: the door goes, he steps out of the seat and clear of the car
-			entering = true; _door(seat)
+		if animate:  # getting out: the door swings, he climbs out of the seat and clear of the car
+			entering = true
+			var life := lives
+			if left_side:
+				var fw2 := Vector3(-sin(was.rotation.y), 0, -cos(was.rotation.y)); var lf := Vector3(-cos(was.rotation.y), 0, sin(was.rotation.y))
+				var stand := was.global_position + lf * 1.45 - fw2 * 0.3
+				h.global_position = Vector3(stand.x, out.y + 0.2, stand.z)
+				await _climb(h, was, true)
+				seat = h.global_position
+			else:
+				_door(seat)
+				if is_instance_valid(was): Driver.unseat(was)
+			if life != lives: entering = false; return
 			h.global_position = Vector3(seat.x, out.y + 0.2, seat.z); h.visible = true
 			var away := out - seat; away.y = 0.0
 			if h.model and away.length() > 0.01: h.model.rotation.y = atan2(away.x, away.z) + h.turn
 			h._play("walk")
 			var tw := create_tween(); tw.tween_property(h, "global_position", out + Vector3(0, 0.2, 0), 0.4).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-			var life := lives
 			await tw.finished
 			entering = false; auto.erase("use")
 			if life != lives: return  # respawned while stepping out: _respawn already put him on his feet somewhere else  # a scripted press made while he climbed out is stale: it would put him straight back in
@@ -1075,6 +1090,7 @@ func use(quick := false) -> void:
 	if tc != null and tc.node.global_position.distance_to(h.global_position) < bd:  # pull the driver out
 		best = traffic.take(tc); cars.append(best)
 	if best == null: return
+	Driver.unseat(best)
 	var life := lives
 	await _get_in(h, best)
 	if life != lives: entering = false; return  # he died or was booked while climbing in: he's at the hospital now, not in that car
@@ -1128,18 +1144,43 @@ func _get_in(h: Node3D, c: Node3D) -> void:
 	entering = true
 	h.set_physics_process(false); h.collision_layer = 0; h.collision_mask = 0; h.velocity = Vector3.ZERO
 	var y: float = c.rotation.y; var f := Vector3(-sin(y), 0, -cos(y)); var left := Vector3(-cos(y), 0, sin(y))
-	var door: Vector3 = c.global_position + left * 1.3 + f * 0.3; door.y = h.global_position.y
-	var seat: Vector3 = c.global_position + left * 0.35 + f * 0.1; seat.y = door.y - 0.35
+	var door: Vector3 = c.global_position + left * 1.45 - f * 0.3; door.y = h.global_position.y
 	var to := door - h.global_position; to.y = 0.0
 	if to.length() > 0.05 and h.model: h.model.rotation.y = atan2(to.x, to.z) + h.turn
 	h._play("walk")
 	var tw := create_tween()
 	tw.tween_property(h, "global_position", door, clampf(to.length() / 3.2, 0.15, 0.6))
-	tw.tween_callback(func(): if h.model: h.model.rotation.y = atan2(-left.x, -left.z) + h.turn)  # face the seat
-	tw.tween_property(h, "global_position", seat, 0.3).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	await tw.finished
-	_door(door)
+	if is_instance_valid(c): await _climb(h, c, false)
 	entering = false
+
+## The door swings out, he folds into the seat (or climbs out of it), and it shuts. A boat has no door.
+func _climb(h: Node3D, c: Node3D, out: bool) -> void:
+	_door(c.global_position)
+	if c.get_meta("kind", "") == "boat" or h.model == null: return
+	var life := lives
+	Driver.unseat(c)
+	var fig := Driver.figure(h.model); c.add_child(fig)
+	var sat := Driver.seat_at(c, fig, self)
+	var at := c.to_local(h.global_position); at.y = 0.02
+	var face := wrapf(h.model.global_rotation.y - c.global_rotation.y, -PI, PI)
+	var move := func(k: float) -> void:
+		if not is_instance_valid(fig): return
+		Driver.pose(fig, k, sin(k * PI) * 0.8)
+		fig.position = at.lerp(sat, smoothstep(0.0, 1.0, k)); fig.rotation.y = lerp_angle(face if not out else PI / 2.0, PI, k)
+	var swing := func(k: float) -> void:
+		if is_instance_valid(c): Driver.door(c, self, k)
+	move.call(1.0 if out else 0.0); h.visible = false
+	var tw := create_tween()
+	tw.tween_method(swing, 0.0, 1.0, 0.28)
+	tw.tween_method(move, 1.0 if out else 0.0, 0.0 if out else 1.0, 0.7)
+	if not out: tw.tween_method(swing, 1.0, 0.0, 0.25)
+	await tw.finished
+	if not is_instance_valid(c): return
+	if life != lives: Driver.unseat(c); Driver.door(c, self, 0.0); return
+	if out:
+		Driver.unseat(c); h.visible = true
+		var shut := create_tween(); shut.tween_method(swing, 1.0, 0.0, 0.25)
 
 ## How fast a car can turn at speed v, in radians a second: tight when slow, and no more than the tyres hold when fast.
 static func turn_rate(v: float) -> float: return minf(1.9 * minf(absf(v) / 6.0, 1.0), 18.0 / maxf(absf(v), 1.0))
@@ -1374,6 +1415,8 @@ func _officers(dt: float) -> void:
 		var out = c.get("officer"); var gone: bool = out == null or out.dead or not is_instance_valid(out.node)
 		if gone and out != null: c.officer = null; c["lost"] = true   # that car's officer is down: it stays where it is
 		var dd: float = c.node.global_position.distance_to(hero().global_position)
+		var at_wheel = c.node.get_node_or_null("Driver")
+		if at_wheel: at_wheel.visible = gone and not c.has("lost")
 		if gone and not c.has("lost") and wanted >= 2 and absf(c.v) < 1.5 and dd < 16.0 and (car == null or absf(car_v) < 2.0) and not entering:
 			var side := Vector2(cos(c.h), -sin(c.h)) * 1.5; var at := Vector2(c.node.global_position.x, c.node.global_position.z) + side
 			if city.blocked(at): at -= side * 2.0
@@ -1439,11 +1482,12 @@ func _roadblocks(dt: float) -> void:
 		var at: Vector2 = best + across * 2.6 * sgn
 		var b := _cruiser(at); b.node.rotation.y = atan2(-across.x, -across.y) + (0.0 if sgn > 0 else PI)
 		for a in b.node.find_children("*", "AudioStreamPlayer3D", true, false): (a as AudioStreamPlayer3D).stop()  # parked: lights, no siren
-		cars.append(b.node); blocks.append(b)
+		cars.append(b.node); blocks.append(b); Driver.unseat(b.node)  # parked: its officer is out
 
 func _cruiser(q: Vector2) -> Dictionary:
 	var n := Node3D.new(); add_child(n); n.global_position = Vector3(q.x, 0, q.y); solid(n); smooth(n)
-	var m: Node3D = (load(CAR) as PackedScene).instantiate(); m.scale = Vector3.ONE * CAR_SCALE; m.position.y = CAR_LIFT; m.rotation.y = CAR_TURN; n.add_child(m); Wheels.fit(m, "sedan")
+	var m: Node3D = (load(CAR) as PackedScene).instantiate(); m.scale = Vector3.ONE * CAR_SCALE; m.position.y = CAR_LIFT; m.rotation.y = CAR_TURN; n.add_child(m); see_through(m); Wheels.fit(m, "sedan")
+	put_driver(n, who(1))
 	for mi in m.find_children("*", "MeshInstance3D", true, false):  # black-and-white paint
 		for i in mi.mesh.get_surface_count():
 			var bm = mi.mesh.surface_get_material(i)
@@ -2449,8 +2493,32 @@ func status() -> String:
 	if banner_t > 0.0: s += "\n\n" + banner
 	return s
 
+## Someone from the walkers sat at this car's wheel (traffic and police).
+func put_driver(n: Node3D, pick: int) -> void:
+	var src: Node3D = (load(PEDS[pick]) as PackedScene).instantiate()
+	Driver.sit(n, Driver.figure(src), self); src.free()
+
+## Whoever is driving, you can see them. Riding shotgun, Dad has the wheel and you sit beside him.
+var seated: Node3D
+func _seats() -> void:
+	if entering: return
+	var now: Node3D = car if car != null and car.get_meta("kind", "") != "boat" else null
+	var ride: bool = now != null and mission.has("ride") and now == mission.get("car")
+	if seated != null and is_instance_valid(seated) and (seated != now or bool(seated.get_meta("ride_seats", false)) != ride):
+		Driver.unseat(seated); Driver.door(seated, self, 0.0); seated.remove_meta("ride_seats")
+	seated = now
+	if now == null or now.get_node_or_null("Driver") != null: return
+	now.set_meta("ride_seats", ride)
+	var me := Driver.figure(hero().model)
+	if ride:
+		var dad: Node3D = (load(main.HEROES.Brian.scene) as PackedScene).instantiate()
+		Driver.sit(now, Driver.figure(dad), self); dad.free()
+		me.name = "Passenger"; Driver.sit(now, me, self, 1.0)
+	else: Driver.sit(now, me, self)
+
 func _physics_process(dt: float) -> void:
 	if main.state != "play" or hero() == null: return
+	_seats()
 	cool -= dt; banner_t -= dt; quip_t -= dt; clock += dt
 	if not epilogue.is_empty() and banner_t <= 0.0: _epilogue()
 	_populate(dt); _walk(dt); traffic.tick(dt)

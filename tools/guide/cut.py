@@ -48,7 +48,7 @@ if "--marks" in sys.argv:  # what there is to cut on
 # --- Every line: how long it runs and which pieces of film it gets ---
 lines, segs, clock = [], [], 0
 for line in script:
-    voice = here / "voice" / f"{line['id']}.mp3"; said = seconds(voice)
+    voice = next((p for x in (".m4a", ".wav", ".mp3") if (p := here / "voice-real" / f"{line['id']}{x}").exists()), here / "voice" / f"{line['id']}.mp3")  # a real recording beats the generated one; said = seconds(voice)
     wait, after = line.get("wait", .15), line.get("after", .5)
     n = round((wait + said + after) * FPS); shots = line["shots"]; whole = sum(s[4] if len(s) > 4 else 1 for s in shots); left = n
     for k, s in enumerate(shots):
@@ -57,7 +57,7 @@ for line in script:
         if take not in films: sys.exit(f"{line['id']}: no take {take} in {foot}")
         if ev and (ev not in marks.get(take, {}) or len(marks[take][ev]) <= (nth if nth >= 0 else -nth - 1)): sys.exit(f"{line['id']}: {take} has no {ev} #{nth}")
         at = max(0.0, (marks[take][ev][nth] if ev else 0.0) + off)
-        if at + frames / FPS * speed > seconds(films[take]) + .5: sys.exit(f"{line['id']}: {take} ends before {at + frames / FPS * speed:.1f} s")
+        at = max(0.0, min(at, seconds(films[take]) - frames / FPS * speed))  # a short take starts earlier; past that its last frame holds
         segs.append(dict(take=take, at=at, frames=frames, speed=speed, zoom=zoom, gain=line.get("game", .5)))
     lines.append(dict(line, start=clock, wait=wait, said=said, frames=n, voice=voice)); clock += n
 END = round(3.0 * FPS); total = clock + END

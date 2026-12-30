@@ -10,6 +10,8 @@ uniform vec3 cloud_shade : source_color = vec3(0.6, 0.65, 0.72);
 uniform float cover = 0.55;       // 0 clear .. 1 overcast
 uniform vec2 drift = vec2(0.0);   // cloud offset, nudged now and then
 uniform float energy = 1.0;
+uniform vec3 glow_color : source_color = vec3(1.0, 0.54, 0.16);  // sunrise and sundown: gold, or pink on some days
+uniform float glow = 0.0;
 uniform float stars = 0.0;      // 0 day .. 1 a clear night
 
 float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -29,6 +31,9 @@ void sky() {
 	vec3 col = mix(horizon_color, top_color, pow(clamp(up, 0.0, 1.0), 0.4));
 	col = mix(col, ground_color, smoothstep(0.0, -0.08, up));
 	vec3 L = LIGHT0_DIRECTION;
+	float toward = dot(normalize(d.xz + vec2(1e-4)), normalize(L.xz + vec2(1e-4))) * 0.5 + 0.5;   // 1 facing the sun
+	float low = pow(1.0 - clamp(up, 0.0, 1.0), 5.0) * smoothstep(-0.05, 0.02, up);
+	col = mix(col, glow_color, glow * low * (0.3 + 0.7 * pow(toward, 3.0)));   // the band along the horizon, all round, strongest under the sun
 	float s = max(dot(d, L), 0.0);
 	vec3 sunc = LIGHT0_COLOR;
 	if (stars > 0.0 && up > 0.05) {  // a few stars, faint toward the city glow on the horizon
@@ -44,6 +49,7 @@ void sky() {
 		float lit = clamp(0.55 + (n - fbm(uv + L.xz * 0.25)) * 3.0, 0.0, 1.0);   // lighter where the cloud thins toward the sun
 		vec3 cc = mix(cloud_shade, cloud_light, lit);
 		cc += sunc * pow(s, 10.0) * (1.0 - dens) * 0.6;                     // silver edges near the sun
+		cc = mix(cc, glow_color * 1.1, glow * lit * (0.35 + 0.45 * toward));   // cloud bellies catch it
 		dens *= smoothstep(0.0, 0.18, up);                                  // thin out into the haze
 		col = mix(col, cc, dens * 0.95);
 		col = mix(col, horizon_color, (1.0 - smoothstep(0.0, 0.1, up)) * 0.5);

@@ -1,4 +1,5 @@
 extends Node3D
+const Driver := preload("res://scripts/driver.gd")
 ## Car damage and bullet impacts, owned by action.gd.
 ## Every car has 100 hp (node meta "hp"). Crashes and rounds dent the body where they land (the mesh is copied per car
 ## and its vertices pushed in), scuff the paint, then smoke under 55, burn under 25 and blow up a few seconds later.
@@ -91,7 +92,7 @@ func eject(at: Vector3, right: Vector3) -> void:
 ## Push the body's vertices in around a point. Each car gets its own copy of the mesh on its first dent.
 func dent(n: Node3D, at: Vector3, push: Vector3, depth: float) -> float:
 	var moved := 0.0
-	for node in n.find_children("*", "MeshInstance3D", true, false):
+	for node in Driver.bodywork(n):
 		var m := node as MeshInstance3D
 		if m.mesh == null or not m.mesh is ArrayMesh: continue
 		if not m.has_meta("own"): m.set_meta("orig", m.mesh); m.mesh = m.mesh.duplicate(); m.set_meta("own", true)  # orig: the respray puts it back
@@ -118,7 +119,7 @@ func dent(n: Node3D, at: Vector3, push: Vector3, depth: float) -> float:
 
 ## Paint goes duller and darker with damage; a wreck is charred black.
 func _scuff(n: Node3D, wear: float) -> void:
-	for node in n.find_children("*", "MeshInstance3D", true, false):
+	for node in Driver.bodywork(n):
 		var m := node as MeshInstance3D
 		for s in m.mesh.get_surface_count():
 			var base = m.get_meta("paint_%d" % s) if m.has_meta("paint_%d" % s) else null

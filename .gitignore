@@ -33,3 +33,4 @@ __pycache__/
 # The let's play: raw voice takes and cut films stay out of git
 tools/guide/raw/
 tools/guide/out/
+tools/guide/voice-real/

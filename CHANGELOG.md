@@ -3,6 +3,10 @@
 All the releases, newest first. Every version is tagged on GitHub with builds attached.
 
 ## Unreleased
+New: you can see who is driving. Every moving car has someone at the wheel, you included, and Dad drives while you shoot.
+New: getting in and out of a car. The door swings open, you fold into the seat and it shuts behind you.
+New: sunrise and sundown, gold most days and pink on some.
+Fixed: Joshua's Golf and Ben's pickup had their steering wheels on the wrong side.
 New: the weather outside is the weather in the game, town by town: rain, snow, fog and cloud.
 New: stick-ups. Pull your gun, press Square (or V) to make the clerk put their hands up, or shoot them, then walk behind the counter and take the till a handful at a time.
 Better: people crumple where they are hit instead of all falling the same way, and stay down longer.

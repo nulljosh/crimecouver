@@ -227,6 +227,8 @@ const DAY_KEYS := [  # hour, sky top, horizon, cloud light, cloud shade, fog, su
 	[24.0, "#0a1222", "#1b2740", "#3a4256", "#121825", "#172036", "#a9bcff", 0.45, 0.72, 1.0]]
 var night := 0.0
 var _sky_t := 0.0
+var pink := false        # this sunrise or sundown comes up pink instead of gold
+var _golden := false
 ## Weather. `rain` 0 dry .. 1 pouring, easing toward `rain_to`. With Live weather on it is the rain falling on the real
 ## Vancouver right now; with it off, or offline, every 3 game hours the forecast changes, and in
 ## Vancouver it rains about 40% of the time. Rain greys the sky, closes the clouds, thickens the fog, dims the sun,
@@ -337,6 +339,20 @@ func _daylight(h: float) -> void:
 	var up := h >= 5.9 and h < 20.0
 	var arc := (h - 5.9) / 14.1 if up else fposmod(h - 20.0, 24.0) / 9.9
 	sun.rotation_degrees = Vector3(-(10.0 + sin(arc * PI) * (40.0 if up else 36.0)), lerpf(-110.0, 70.0, arc), 0)  # tops out at 50: the look was tuned at 40, higher goes flat
+	# golden hour: a band of colour low in the sky, warmer light and longer haze. Each one is rolled gold or pink.
+	var warm := clampf(1.3 - minf(absf(h - 6.6) / 1.1, absf(h - 19.1) / 1.3) * 1.3, 0.0, 1.0)
+	if warm > 0.0 and not _golden:
+		var args := OS.get_cmdline_user_args(); pink = "--pink" in args or ("--qa" not in args and randf() < 0.4)
+	_golden = warm > 0.0
+	warm *= (1.0 - maxf(rain, snow)) * (1.0 - fog_wx)
+	m.set_shader_parameter("glow", warm * 0.9); m.set_shader_parameter("glow_color", Color("#ff5c9d" if pink else "#ff8a2a"))
+	if warm > 0.0:
+		m.set_shader_parameter("top_color", c.call(1).lerp(Color("#6a55a6" if pink else "#3f63a8"), warm * 0.8))
+		m.set_shader_parameter("horizon_color", c.call(2).lerp(Color("#ff9fc0" if pink else "#ffb057"), warm * 0.85))
+		m.set_shader_parameter("cloud_light", c.call(3).lerp(Color("#ffc4dc" if pink else "#ffd28a"), warm))
+		m.set_shader_parameter("cloud_shade", c.call(4).lerp(Color("#8b5f94" if pink else "#8a5f6e"), warm * 0.8))
+		env.fog_light_color = c.call(5).lerp(Color("#d99ab8" if pink else "#e0a878"), warm * 0.55)
+		sun.light_color = c.call(6).lerp(Color("#ff9ab4" if pink else "#ffae5c"), warm * 0.8)
 	var wet := maxf(rain, snow)
 	var dull := clampf((cover - 0.55) / 0.43, 0.0, 1.0)   # an overcast day: less sun, even when it's dry
 	sun.light_energy *= 1.0 - 0.35 * dull
@@ -986,6 +1002,7 @@ func _qa(dt: float) -> void:
 	if at.call(2.05): check.call(ui.find_child("Scold", true, false) != null, "the Scold card is in the opening")
 	if at.call(5.5):
 		var g: Node3D = action.car_body("golf"); var own: Dictionary = action.plate_panels(g); var rear: Node3D = g.get_node_or_null("PlateRear")
+		print("DBGPLATE ", own, " rear ", rear, " ", rear.position if rear else 0, " ", rear.get_child_count() if rear else -1)
 		check.call(own.size() == 2 and rear != null and rear.get_child_count() == 1 and absf(rear.position.y - (own[1.0] as AABB).get_center().y) < 0.001, "the licence numbers sit on the car's own plates"); g.free()
 	if at.call(6.0):
 		shot.call("_2.png"); show_title(); check.call(state == "title" and ui.mode == "title", "title screen shows")
@@ -1062,6 +1079,7 @@ func _qa(dt: float) -> void:
 		action.car = hc; action.headlights()
 		check.call(night < 0.01 and sun.light_energy > 1.9 and sun.rotation_degrees.x < -45.0, "at 1 pm the sun is high again (%.0f deg)" % -sun.rotation_degrees.x)
 		_daylight(19.0); check.call(night > 0.2 and night < 0.5, "7 pm is dusk, between the two (night %.2f)" % night)
+		_daylight(19.1); check.call(float(env.sky.sky_material.get_shader_parameter("glow")) > 0.5 and not pink, "sundown puts a gold band low in the sky")
 		var r0 := rain; rain = 1.0; _weather(0.0); _daylight(13.0)
 		var sm: ShaderMaterial = env.sky.sky_material
 		check.call(float(sm.get_shader_parameter("cover")) > 0.95 and _rain_fx.size() == 2 and _rain_fx[0].visible and sun.light_energy < 1.0 and env.fog_depth_end < 0.5 * view_now, "rain closes the sky, dims the sun, thickens the fog and falls round the camera (sun %.2f)" % sun.light_energy)
@@ -1872,6 +1890,20 @@ func _qa_traffic(check: Callable) -> void:
 			if o != c and Vector2(o.node.global_position.x, o.node.global_position.z).distance_to(p) < 2.2:
 				close += 1; print("  on top: ", p.round(), " going ", T._dir(c).snapped(Vector2(0.01, 0.01)), " at ", snappedf(c.v, 0.1), " m/s, moved ", snappedf(c.moved, 0.1), " m, edge ", c.a, ">", c.b, " and ", Vector2(o.node.global_position.x, o.node.global_position.z).round(), " going ", T._dir(o).snapped(Vector2(0.01, 0.01)), " edge ", o.a, ">", o.b, ", queued ", c.get("queued", false), "/", o.get("queued", false))  # this fails about one browser-mode run in several: say which two
 	check.call(n >= 8, "traffic spawns on the streets (%d cars)" % n)
+	var empty: int = T.cars.filter(func(c): return c.node.get_node_or_null("Driver") == null).size()
+	check.call(n > 0 and empty == 0, "someone is at the wheel of every traffic car (%d empty)" % empty)
+	if n > 0:
+		var d: Node3D = T.cars[0].node; var D: Script = A.Driver; var fig: Node3D = d.get_node("Driver")
+		var b: AABB = D.box(d, A); var sk: Skeleton3D = fig.get_meta("skel")
+		var head: Vector3 = fig.transform * (fig.get_meta("to") as Transform3D) * sk.get_bone_global_pose(sk.find_bone("head_end")).origin
+		check.call(head.y < b.end.y and head.y > b.position.y + 0.6 and head.x < 0.0, "the driver sits on the left, head under the roof (%.2f of %.2f m)" % [head.y, b.end.y])
+		var mine: Array = D.bodywork(d)
+		check.call(not mine.is_empty() and mine.all(func(mi): return not fig.is_ancestor_of(mi)), "dents and paint stay off the driver")
+		var whole: Array = d.find_children("*", "MeshInstance3D", true, false).map(func(mi): return mi.mesh)
+		D.door(d, A, 1.0)
+		var open: bool = d.has_meta("door") and (d.get_meta("door").hinge as Node3D).get_child_count() > 0
+		D.door(d, A, 0.0)
+		check.call(open and not d.has_meta("door") and d.find_children("*", "MeshInstance3D", true, false).filter(func(mi): return mi.mesh in whole).size() >= whole.size() - 1, "the driver's door swings out of the body and shuts again")
 	check.call(moved + waiting >= ceili(n * 0.75), "traffic drives: %d of %d cars went 20 m+ in 10 s, %d more wait at a red" % [moved, n, waiting])
 	check.call(inside == 0, "no traffic car inside a building (%d)" % inside)
 	check.call(int(city.stats.get("roofs", 0)) > 50, "houses wear pitched roofs, not flat boxes (%d)" % int(city.stats.get("roofs", 0)))
@@ -3003,7 +3035,7 @@ func _demo(dt: float) -> void:
 			print("QA ", "FAILED" if has_meta("failed") else "ALL PASS"); get_tree().quit(1 if has_meta("failed") else 0)
 		return
 	if "--flyover" in OS.get_cmdline_user_args():  # trailer: the title fly-over with no menu on top, 24 s
-		if state == "title" and ui.visible: ui.visible = false; mark("title")
+		if state == "title" and ui.visible: ui.visible = false; get_viewport().disable_3d = false; mark("title")  # the menu switches 3D off behind its pictures
 		if qa_t > 30.0: get_tree().quit(0)
 		return
 	if qa_t < 4.0: return  # let the loading screen and opening play a little
