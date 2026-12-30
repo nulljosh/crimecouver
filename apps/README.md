@@ -52,7 +52,8 @@ and [electron-builder signing](https://www.electron.build/code-signing.html).
 
 ## Top-down prototype
 
-`topdown/` is the original top-down Swift game in one file (`main.swift`), a
-SwiftUI app with its own map. `sh apps/topdown/build.sh` builds
+`topdown/` is the original top-down Swift game, a SwiftUI app with its own map:
+the city and its rules in `Sim.swift` (the Apple Watch app in `apple/watchos/`
+plays the same file), everything Mac in `main.swift`. `sh apps/topdown/build.sh` builds
 `apps/topdown/Crimecouver.app`. CI builds it and runs its QA with `GS_QA=1`.
 `site/play.html` began as its web port.

@@ -56,7 +56,7 @@ jobs:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
-      - run: swiftc -O -parse-as-library main.swift -o vancouvervice
+      - run: swiftc -O -parse-as-library main.swift Sim.swift -o vancouvervice
         working-directory: apps/topdown
       - run: GS_QA=1 ./vancouvervice
         working-directory: apps/topdown

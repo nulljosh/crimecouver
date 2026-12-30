@@ -3,7 +3,7 @@
 set -e
 cd "$(dirname "$0")"
 pkill -x vancouvervice || true
-swiftc -O -parse-as-library main.swift -o vancouvervice
+swiftc -O -parse-as-library main.swift Sim.swift -o vancouvervice
 A="Crimecouver.app/Contents"; rm -rf "Crimecouver.app"; mkdir -p "$A/MacOS" "$A/Resources"
 cp vancouvervice "$A/MacOS/vancouvervice"
 GS_ICON=/tmp/gs_icon.png ./vancouvervice
