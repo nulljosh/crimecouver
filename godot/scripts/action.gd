@@ -1398,7 +1398,9 @@ func _officers(dt: float) -> void:
 		var at_wheel = c.node.get_node_or_null("Driver")
 		if at_wheel: at_wheel.visible = gone and not c.has("lost")
 		if gone and not c.has("lost") and wanted >= 2 and absf(c.v) < 1.5 and dd < 16.0 and (car == null or absf(car_v) < 2.0) and not entering:
-			var side := Vector2(cos(c.h), -sin(c.h)) * 1.5; var at := Vector2(c.node.global_position.x, c.node.global_position.z) + side
+			var side := Vector2(cos(c.h), -sin(c.h)) * 1.5; var at := Vector2(c.node.global_position.x, c.node.global_position.z)
+			if side.dot(Vector2(hero().global_position.x, hero().global_position.z) - at) < 0.0: side = -side  # out of the door on your side, not behind their own car
+			at += side
 			if city.blocked(at): at -= side * 2.0
 			var o := add_ped(at, "cop"); o["props"] = []; folk._uniform(o); o["cruiser"] = c; o["grab"] = 0.0; o["gun_t"] = randf_range(0.8, 1.6); c["officer"] = o
 			main.mark("officer_out")
@@ -1432,9 +1434,13 @@ func _officer(p: Dictionary, n: Node3D, dt: float) -> void:
 
 func _officer_go(p: Dictionary, n: Node3D, way: Vector3, v: float, dt: float) -> void:
 	_officer_clip(p, "Run_02"); n.rotation.y = lerp_angle(n.rotation.y, atan2(way.x, way.z), minf(1.0, 10.0 * dt))
-	for turn: float in [0.0, 0.6, -0.6, 1.2, -1.2]:   # straight there, or round whatever is in the way
-		var w := way.rotated(Vector3.UP, turn); var to := n.global_position + w * v * dt; var ahead := Vector2(to.x + w.x * 0.5, to.z + w.z * 0.5)
-		if not city.blocked(ahead) and (not in_car(ahead) or in_car(Vector2(n.global_position.x, n.global_position.z))): n.global_position = Vector3(to.x, 0.0, to.z); return
+	var here2 := Vector2(n.global_position.x, n.global_position.z); var stuck: bool = city.blocked(here2)  # already in a wall: walk out of it
+	var s: float = p.get("turn", 1.0)   # keep going round the same way, or he dithers behind a parked car for good
+	for turn: float in [0.0, 0.6, 1.2, 1.7, -0.6, -1.2, -1.7]:   # straight there, or round whatever is in the way
+		var w := way.rotated(Vector3.UP, turn * s); var to := n.global_position + w * v * dt; var ahead := Vector2(to.x + w.x * 0.5, to.z + w.z * 0.5)
+		if (stuck or not city.blocked(ahead)) and (not in_car(ahead) or in_car(here2)):
+			if turn != 0.0: p["turn"] = signf(turn * s)
+			n.global_position = Vector3(to.x, 0.0, to.z); return
 
 func _officer_clip(p: Dictionary, k: String) -> void:
 	if p.anim and p.anim.has_animation(k) and p.anim.current_animation != k: p.anim.get_animation(k).loop_mode = Animation.LOOP_LINEAR; p.anim.play(k, 0.15)

@@ -201,7 +201,7 @@ func _swap(c: Node3D, p: Node3D, l: Node, s: Node, mp: Control, cells: Dictionar
 		for k in ["drops", "sprays", "bought", "picked", "robs", "saves", "upgrades", "dressed", "_home_in", "_garage_done"]: s.set(k, m.shops.get(k))
 		for cash in s.drops: cash.node.reparent(s)
 		m.shops = s; s.visible = true; s.process_mode = Node.PROCESS_MODE_INHERIT
-	m.city = c; m.props = p; m.loot = l; m.map = mp; m.action.city = c
+	m.city = c; m.props = p; m.loot = l; m.map = mp; m.action.city = c; m.action.folk.city = c  # the crowd spawner too: left on the old map, nobody new ever walked in
 	c.visible = true; p.visible = true
 	for n in [p, l, mp]: n.process_mode = Node.PROCESS_MODE_INHERIT
 	p.set_night(maxf(m.night, m.rain * 0.35)); if full: mp.show_full(true)
@@ -440,7 +440,7 @@ func _report(dt: float) -> void:
 ## Headless QA with --weblight, from main._qa.
 func qa(check: Callable) -> void:
 	var m := main; var s: Dictionary = m.settings; var chosen := s.duplicate(); hold = false; lvl = 0; slow = 0; for k in LIGHT: use(k, LIGHT[k])
-	check.call(not part and grown > 0 and m.city._live.size() > 0 and m.action.city == m.city and m.shops.city == m.city and m.props.land == m.city, "a browser starts on the streets round you, and the whole city takes over (%d ms, sliced)" % grown)
+	check.call(not part and grown > 0 and m.city._live.size() > 0 and m.action.city == m.city and m.action.folk.city == m.city and m.shops.city == m.city and m.props.land == m.city, "a browser starts on the streets round you, and the whole city takes over (%d ms, sliced)" % grown)
 	check.call(s == chosen and not m.sun.shadow_enabled and m.city._view == 800.0 and m._dyn_top() <= 1.0, "a browser starts light and keeps the player's settings")
 	for i in 4: _t = WAIT; _n = 300; _worst = 0.0; step(0.0)
 	check.call(lvl == 4 and m.sun.shadow_enabled == s.shadows and m.city._view == s.view and m.get_viewport().msaa_3d == Viewport.MSAA_2X, "steady frames step a browser up to full graphics")
