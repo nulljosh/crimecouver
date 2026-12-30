@@ -906,7 +906,7 @@ func _process(dt: float) -> void:
 		ui.cross.visible = player.driveby if action.car else player.aiming
 		if int(played) % 60 == 0 and int(played - dt) % 60 != 0: save_game()
 		_edge(dt)
-	if qa != "" and not (demo and lapse_n > 0) and not (house and "--housetour" in OS.get_cmdline_user_args()): (_demo(dt) if demo else _qa(dt))
+	if qa != "" and not qa_done and not (demo and lapse_n > 0) and not (house and "--housetour" in OS.get_cmdline_user_args()): (_demo(dt) if demo else _qa(dt))
 	if city and state != "boot":  # last, once everything above has moved him
 		var cam := get_viewport().get_camera_3d(); var eye: Vector3 = cam.global_position if cam else Vector3.ZERO
 		var hero: Vector3 = player.global_position if player else eye
@@ -1253,10 +1253,26 @@ func _qa(dt: float) -> void:
 		print("BENCH spawn lookups %.2f ms per street_dir + open_spot + road_points_near" % (us / 1000.0))
 		check.call(us < 2000.0, "spawn lookups stay under 2 ms (%.2f ms)" % (us / 1000.0))
 		print("BENCH meshes ", meshes, " triangles ", tris, " mem ", int(OS.get_static_memory_usage() / 1048576.0), " MB")
-		print("QA ", "FAILED" if has_meta("failed") else "ALL PASS")
-		get_tree().quit(1 if has_meta("failed") else 0)
+		qa_done = true; _qa_last.call(check)  # .call: it takes several frames, and _qa must not
 
 ## Stamina, pickups and guns.
+## The last check, on its own frames: booked while walking up to a car. Then the result.
+var qa_done := false
+func _qa_last(check: Callable) -> void:
+	var A: Node = action
+	var wc: Node3D = A.car_body("sedan"); A.add_child(wc); A.cars.append(wc)
+	var spot: Vector2 = city.open_spot(Vector2(120.0, -60.0)); var by := Vector3(spot.x, 0.0, spot.y)
+	wc.global_position = by
+	A.car = null; city.near(spot); player.global_position = by + Vector3(4.0, 0.3, 0.0); A.climb_anyway = true
+	A._get_in(player, wc)  # not awaited: it is cut short on purpose
+	await get_tree().physics_frame
+	A.booked()
+	for i in 180: await get_tree().physics_frame
+	A.climb_anyway = false
+	check.call(player.visible and not A.entering and A.car == null and player.global_position.distance_to(by) > 20.0, "booked on the way to a car: he stays on his feet at the station, not pulled back")
+	print("QA ", "FAILED" if has_meta("failed") else "ALL PASS")
+	get_tree().quit(1 if has_meta("failed") else 0)
+
 func _qa_loot(check: Callable) -> void:
 	var A: Node3D = action; var P: CharacterBody3D = player
 	P.stamina = 100.0; P.winded = false

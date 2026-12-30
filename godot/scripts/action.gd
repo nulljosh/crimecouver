@@ -750,7 +750,7 @@ void fragment() {
 }
 """
 func _die() -> void:
-	if car: use()
+	if car: use(true)  # straight out: no climbing while he is dying
 	var quick: bool = main.qa != "" and not (Engine.get_write_movie_path() != "" and "--demo" in OS.get_cmdline_user_args())  # the checklist QA respawns at once (its next checks run on the next frames); filmed demos play the fall
 	if death_fx == null:
 		death_fx = CanvasLayer.new(); death_fx.layer = 5; add_child(death_fx)
@@ -792,7 +792,7 @@ func booked() -> void:
 
 var lives := 0
 func _respawn(where: Vector2, fee: int, title: String, sub: String) -> void:
-	if car: use()
+	if car: use(true)
 	var h := hero(); var spot: Vector2 = city.open_spot(where); city.near(spot)
 	h.global_position = Vector3(spot.x, 0.5, spot.y); h.velocity = Vector3.ZERO; h.stop_fling()
 	main.health = 100.0; main.armour = 0.0; main.cash = maxi(0, main.cash - fee); wanted = 0
@@ -1009,7 +1009,9 @@ func use(quick := false) -> void:
 			for o in [side, -side, -fw * (e.z + 0.9), fw * (e.z + 0.9), side * 2.5, -side * 2.5, fw * (e.z + 4.0)]:
 				var q: Vector3 = car.global_position + o
 				if not city.wet(Vector2(q.x, q.z)) and hero_fits(q): step = o; break
-			if step == Vector3.INF: _say("NOT HERE", "Pull up to the shore."); return
+			if step == Vector3.INF:
+				if not quick: _say("NOT HERE", "Pull up to the shore."); return
+				step = Vector3.ZERO  # died or switched at sea: he still comes out of the boat
 		else:
 			for o in [side, -side, -fw * (e.z + 0.9), fw * (e.z + 0.9)]:
 				if hero_fits(car.global_position + o): step = o; break
@@ -1104,9 +1106,11 @@ func _climb_qa() -> bool: return main.demo and "--climb" in OS.get_cmdline_user_
 
 ## Getting in: he walks round to the driver's door, turns, and drops into the seat (about 0.8 s). Headless QA skips it.
 var entering := false
+var climb_anyway := false  # QA: walk up and climb in like a real game does
 func _get_in(h: Node3D, c: Node3D) -> void:
-	if main.qa != "" and (Engine.get_write_movie_path() == "" or not main.demo) and not _climb_qa(): return  # QA checks need him in the seat at once; only mission films (and --climb) show the climb
+	if main.qa != "" and not climb_anyway and (Engine.get_write_movie_path() == "" or not main.demo) and not _climb_qa(): return  # QA checks need him in the seat at once; only mission films (and --climb) show the climb
 	entering = true
+	var life := lives  # die or get booked on the way and the climb is off: _respawn already put him on his feet
 	h.set_physics_process(false); h.collision_layer = 0; h.collision_mask = 0; h.velocity = Vector3.ZERO
 	var pace: float = h.map.get("walk_speed", h.WALK)
 	for goal: Vector3 in Driver.approach(c, self, h.global_position):
@@ -1115,16 +1119,16 @@ func _get_in(h: Node3D, c: Node3D) -> void:
 		if leg.length() < 0.05: continue
 		if h.model: h.model.rotation.y = atan2(leg.x, leg.z) + h.turn
 		h._play("walk", 1.4)  # brisk, and the clip keeps pace with the ground so his feet don't skate
-		var tw := create_tween(); tw.set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
-		tw.tween_property(h, "global_position", goal, leg.length() / (pace * 1.4))
-		await tw.finished
-		if not is_instance_valid(c): entering = false; return
+		while h.global_position.distance_to(goal) > 0.01:  # not a tween: one would carry on and drag him back from the hospital
+			await get_tree().physics_frame
+			if life != lives or not is_instance_valid(c): entering = false; return
+			h.global_position = h.global_position.move_toward(goal, pace * 1.4 * get_physics_process_delta_time())
 	if h.model:  # turn to face the way the car does
 		var a0: float = h.model.rotation.y; var a1: float = c.rotation.y + PI + h.turn
 		h._play("idle")
 		var face := create_tween(); face.tween_method(func(k: float) -> void: h.model.rotation.y = lerp_angle(a0, a1, k), 0.0, 1.0, 0.18)
 		await face.finished
-	if is_instance_valid(c): await _climb(h, c, false)
+	if life == lives and is_instance_valid(c): await _climb(h, c, false)
 	entering = false
 
 ## The climb in, or out: the key poses in driver.gd, played at a brisk pace. A boat has no door.
