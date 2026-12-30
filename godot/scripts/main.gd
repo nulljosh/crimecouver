@@ -2345,8 +2345,10 @@ func _qa_officers(check: Callable) -> void:
 	check.call(o != null and o.role == "cop", "an officer gets out of a stopped cruiser")
 	if o != null:
 		var far: float = o.node.global_position.distance_to(player.global_position)
-		for i in 120: if A.peds.has(o) and is_instance_valid(o.node) and A.wanted == 2: A._officer(o, o.node, 0.05)
-		check.call(A.wanted == 0 and A.cops.is_empty(), "he runs %.0f m to you and books you" % far)
+		for i in 300:  # hold the heat at two stars: a passer-by phoning it in mid-run made him open fire instead, and this failed one run in four
+			if A.wanted == 0 or not A.peds.has(o) or not is_instance_valid(o.node): break
+			A.wanted = 2; player.punch_t = 0.0; A._officer(o, o.node, 0.05)
+		check.call(A.wanted == 0 and A.cops.is_empty(), "he runs %.0f m to you and books you%s" % [far, "" if A.wanted == 0 else " (still %d stars, %.1f m off)" % [A.wanted, o.node.global_position.distance_to(player.global_position) if is_instance_valid(o.node) else -1.0]])
 	player.global_position = p0; A.wanted = 3; A.cop_t = 999.0
 	var cr2: Dictionary = A._cruiser(me + dir * 9.0); A.cops.append(cr2); A._officers(0.05); var o2 = cr2.get("officer"); var s0: int = A.shots_at_hero
 	if o2 != null: for i in 80: A._officer(o2, o2.node, 0.05)
