@@ -340,18 +340,6 @@ func call_card(who: String, line: String) -> void:
 		phone.visible = false
 		if not calls.is_empty(): var c: Array = calls.pop_front(); call_card(c[0], c[1]))
 
-## A post about you, sliding in under the ammo count for 7 s. Phones have no room for it: theirs is on the pause screen.
-var post_box: PanelContainer
-var _post_tw: Tween
-func post_card(who: String, text: String) -> void:
-	if main.touch != null or not hud_on or "--nohud" in OS.get_cmdline_user_args(): return
-	if post_box: post_box.queue_free()
-	if _post_tw and _post_tw.is_valid(): _post_tw.kill()
-	post_box = PanelContainer.new(); var sb := StyleBoxFlat.new(); sb.bg_color = Color(0.04, 0.045, 0.06, 0.82); sb.set_corner_radius_all(10); sb.set_content_margin_all(12); post_box.add_theme_stylebox_override("panel", sb)
-	post_box.set_anchors_preset(Control.PRESET_TOP_RIGHT); post_box.custom_minimum_size.x = 300; post_box.offset_left = -324; post_box.offset_right = -24; post_box.offset_top = 112
-	post_box.mouse_filter = Control.MOUSE_FILTER_IGNORE; post_box.add_child(_post(who, text, 276)); add_child(post_box); post_box.modulate.a = 0.0
-	_post_tw = create_tween(); _post_tw.tween_property(post_box, "modulate:a", 1.0, 0.25); _post_tw.tween_property(post_box, "modulate:a", 0.0, 0.5).set_delay(7.0); _post_tw.tween_callback(post_box.queue_free)
-
 func _post(who: String, text: String, w: float) -> Control:
 	var b := VBoxContainer.new(); b.add_theme_constant_override("separation", 2); b.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.add_child(_label(who, 13, Color("#7fb2ff"), HORIZONTAL_ALIGNMENT_LEFT))

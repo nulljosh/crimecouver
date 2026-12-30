@@ -65,12 +65,12 @@ for name in WHICH:
         g = names.index('glass'); seen = set(); panes = []
         for f in bm.faces:
             if f.material_index != g or f in seen: continue
-            todo = [f]; seen.add(f); comp = []
+            todo = [f]; seen.add(f); comp = []; side = abs(f.normal.y) > abs(f.normal.x)   # side panes weld to the windshield: keep them apart
             while todo:
                 q = todo.pop(); comp.append(q)
                 for e in q.edges:
                     for r in e.link_faces:
-                        if r.material_index == g and r not in seen: seen.add(r); todo.append(r)
+                        if r.material_index == g and r not in seen and (abs(r.normal.y) > abs(r.normal.x)) == side: seen.add(r); todo.append(r)
             panes.append(comp)
         cab = 1.05 if name == 'truck' else -.55   # nothing behind here opens: the canopy and the load bay
         for comp in panes:

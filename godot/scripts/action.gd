@@ -67,33 +67,7 @@ const TALK := 3.5
 var mission := {}             # def, step, at (named places), markers, thieves, car, prop, left, held, fails, passed
 var banner := ""
 var banner_t := 0.0
-## One-liners: each hero says something when he takes a car, when the stars come, and when he shakes them. Shown
-## like mission dialogue (name over the line), at most one every 30 s, never over a line already on screen.
-const QUIPS := {
-	"Joshua": {
-		"jack": ["Borrowing it. Like open source.", "I'll leave a five-star review.", "Ship it."],
-		"stars": ["That's a lot of notifications.", "Cool. Cool cool cool. Cops.", "This is not in the pitch deck."],
-		"lost": ["Lost them. Like my seed round.", "Cache cleared.", "And we're back online."],
-	},
-	"Brian": {
-		"jack": ["Forty years driving. First time in this seat.", "Needs new springs. Not my problem today.", "Mirrors. Seat. Go."],
-		"stars": ["Officer, I install doors.", "I've been honked at worse.", "Your mother is going to hear about this."],
-		"lost": ["Gone. Like a cheap opener in January.", "Quiet. Good.", "That's enough excitement for a Tuesday."],
-	},
-	"Ben": {
-		"jack": ["A car is a garage door with wheels.", "Keys in it. Classic.", "Company vehicle now."],
-		"stars": ["Oh, now they want to talk.", "Not today, officers.", "I have a service call at three."],
-		"lost": ["And they're gone.", "Back to work.", "Never saw me. Nobody ever does."],
-	},
-	"Sarah": {
-		"jack": ["You left it unlocked. That's on you.", "Finders, root access.", "I'll patch it later."],
-		"stars": ["That got logged.", "Okay, somebody read the alerts.", "I was never here."],
-		"lost": ["Connection closed.", "Logs deleted.", "And I'm a ghost again."],
-	},
-}
-var quip_t := 0.0
 var epilogue: Array = []  # the finale's closing lines, [title, line], played one at a time after MISSION PASSED
-var _quip_i := {}
 var clock := 0.0              # game seconds (not the wall clock, so a QA run replays the same way)
 var cops: Array = []            # {node, v, h, bar_r, bar_b, siren, t}
 var _lib: AnimationLibrary
@@ -747,7 +721,6 @@ func _eject(sp: float, at: Vector3) -> bool:
 	h.fling(fwd * sp * 0.55 + Vector3(0, 5.5, 0))
 	D.burst(at + Vector3(0, 1.0, 0), Color(0.82, 0.9, 1.0), 40, 7.0, 1.2, 0.06)
 	h.shake = 1.0; hurt(20.0 + (sp - 24.0) * 2.0)
-	_say("THROUGH THE WINDSHIELD", "Seatbelts are the law in BC.")
 	main.mark("eject")
 	return true
 
@@ -836,21 +809,12 @@ func _respawn(where: Vector2, fee: int, title: String, sub: String) -> void:
 	if not step().is_empty() and title in mission.def.get("fail", []): _fail(title)
 
 func crime(stars: int) -> void:
-	if wanted == 0 and stars > 0: quip("stars")
 	wanted = mini(5, wanted + stars); wanted_t = 0.0
 
 ## The next epilogue line: letterboxed, the camera swinging round the hero, 4.5 s each.
 func _epilogue() -> void:
 	var e: Array = epilogue.pop_front(); _say(e[0], e[1]); banner_t = 4.5
 	main.ui.letterbox(4.4); hero().cine_t = 4.5
-
-## A one-liner from whoever you're playing, for `ev` ("jack", "stars", "lost"). Lines take turns, never repeat back to back.
-func quip(ev: String) -> void:
-	if quip_t > 0.0 or banner_t > 0.0 or not QUIPS.has(main.who): return
-	var lines: Array = QUIPS[main.who].get(ev, [])
-	if lines.is_empty(): return
-	var k: String = main.who + ev; var i: int = _quip_i.get(k, 0); _quip_i[k] = i + 1
-	_say(main.who.to_upper(), "\"%s\"" % lines[i % lines.size()]); quip_t = 30.0; main.mark("quip")
 
 # --- guns -------------------------------------------------------------------------------
 
@@ -1059,9 +1023,8 @@ func use(quick := false) -> void:
 			entering = true
 			var life := lives
 			if left_side:
-				var fw2 := Vector3(-sin(was.rotation.y), 0, -cos(was.rotation.y)); var lf := Vector3(-cos(was.rotation.y), 0, sin(was.rotation.y))
-				var stand := was.global_position + lf * 1.45 - fw2 * 0.3
-				h.global_position = Vector3(stand.x, out.y + 0.2, stand.z)
+				var stand := Driver.stand(was, self)
+				h.global_position = Vector3(stand.x, was.global_position.y, stand.z)  # on the road, where the climb ends
 				await _climb(h, was, true)
 				seat = h.global_position
 			else:
@@ -1095,13 +1058,13 @@ func use(quick := false) -> void:
 	await _get_in(h, best)
 	if life != lives: entering = false; return  # he died or was booked while climbing in: he's at the hospital now, not in that car
 	auto.erase("use")  # a scripted press made during the climb-in is stale: it would pull him straight back out
-	if not is_instance_valid(best) or D.wrecked(best): h.set_physics_process(true); h.collision_layer = 1; h.collision_mask = 3; return  # it blew up as he got in: he's still on foot
+	if not is_instance_valid(best) or D.wrecked(best): h.set_physics_process(true); h.collision_layer = 1; h.collision_mask = 3; h.visible = true; if is_instance_valid(best): Driver.unseat(best)
+	if not is_instance_valid(best) or D.wrecked(best): return  # it blew up as he got in: he's still on foot
 	_unpin(best)
 	car = best; car_h = best.rotation.y; car_v = 0.0; smooth(best)
 	h.visible = false; h.set_physics_process(false); h.collision_layer = 0; h.collision_mask = 0; h.velocity = Vector3.ZERO
 	h.driving = true
 	engine.play()
-	if car != mission.get("car") and not car.has_meta("mine"): quip("jack")  # before the star, so the jack gets the line
 	if car != mission.get("car") and not car.has_meta("mine"):  # it's not your car (a star at most: jacking doesn't stack), and the driver you pulled out has a phone
 		folk.post("jack")
 		if wanted == 0: folk.seen(1, car.global_position)
@@ -1143,44 +1106,47 @@ func _get_in(h: Node3D, c: Node3D) -> void:
 	if main.qa != "" and (Engine.get_write_movie_path() == "" or not main.demo) and not _climb_qa(): return  # QA checks need him in the seat at once; only mission films (and --climb) show the climb
 	entering = true
 	h.set_physics_process(false); h.collision_layer = 0; h.collision_mask = 0; h.velocity = Vector3.ZERO
-	var y: float = c.rotation.y; var f := Vector3(-sin(y), 0, -cos(y)); var left := Vector3(-cos(y), 0, sin(y))
-	var door: Vector3 = c.global_position + left * 1.45 - f * 0.3; door.y = h.global_position.y
-	var to := door - h.global_position; to.y = 0.0
-	if to.length() > 0.05 and h.model: h.model.rotation.y = atan2(to.x, to.z) + h.turn
-	h._play("walk")
-	var tw := create_tween()
-	tw.tween_property(h, "global_position", door, clampf(to.length() / 3.2, 0.15, 0.6))
-	await tw.finished
+	var pace: float = h.map.get("walk_speed", h.WALK)
+	for goal: Vector3 in Driver.approach(c, self, h.global_position):
+		goal.y = h.global_position.y
+		var leg := goal - h.global_position
+		if leg.length() < 0.05: continue
+		if h.model: h.model.rotation.y = atan2(leg.x, leg.z) + h.turn
+		h._play("walk", 1.4)  # brisk, and the clip keeps pace with the ground so his feet don't skate
+		var tw := create_tween(); tw.set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
+		tw.tween_property(h, "global_position", goal, leg.length() / (pace * 1.4))
+		await tw.finished
+		if not is_instance_valid(c): entering = false; return
+	if h.model:  # turn to face the way the car does
+		var a0: float = h.model.rotation.y; var a1: float = c.rotation.y + PI + h.turn
+		h._play("idle")
+		var face := create_tween(); face.tween_method(func(k: float) -> void: h.model.rotation.y = lerp_angle(a0, a1, k), 0.0, 1.0, 0.18)
+		await face.finished
 	if is_instance_valid(c): await _climb(h, c, false)
 	entering = false
 
-## The door swings out, he folds into the seat (or climbs out of it), and it shuts. A boat has no door.
+## The climb in, or out: the key poses in driver.gd, played at a brisk pace. A boat has no door.
 func _climb(h: Node3D, c: Node3D, out: bool) -> void:
 	_door(c.global_position)
 	if c.get_meta("kind", "") == "boat" or h.model == null: return
 	var life := lives
 	Driver.unseat(c)
 	var fig := Driver.figure(h.model); c.add_child(fig)
-	var sat := Driver.seat_at(c, fig, self)
-	var at := c.to_local(h.global_position); at.y = 0.02
-	var face := wrapf(h.model.global_rotation.y - c.global_rotation.y, -PI, PI)
-	var move := func(k: float) -> void:
-		if not is_instance_valid(fig): return
-		Driver.pose(fig, k, sin(k * PI) * 0.8)
-		fig.position = at.lerp(sat, smoothstep(0.0, 1.0, k)); fig.rotation.y = lerp_angle(face if not out else PI / 2.0, PI, k)
-	var swing := func(k: float) -> void:
-		if is_instance_valid(c): Driver.door(c, self, k)
-	move.call(1.0 if out else 0.0); h.visible = false
-	var tw := create_tween()
-	tw.tween_method(swing, 0.0, 1.0, 0.28)
-	tw.tween_method(move, 1.0 if out else 0.0, 0.0 if out else 1.0, 0.7)
-	if not out: tw.tween_method(swing, 1.0, 0.0, 0.25)
+	Driver.plan(c, fig, self)
+	Driver.door(c, self, 0.002)  # cut the door now, while he stands still, not as it starts to move
+	var move := func(t: float) -> void:
+		if not is_instance_valid(fig) or not is_instance_valid(c): return
+		Driver.pose_at(fig, t); Driver.door(c, self, maxf(Driver.door_at(t), 0.002))
+	var from: float = Driver.T if out else 0.0
+	move.call(from); h.visible = false
+	var tw := create_tween(); tw.tween_method(move, from, Driver.T - from, Driver.T / 1.25)
 	await tw.finished
 	if not is_instance_valid(c): return
-	if life != lives: Driver.unseat(c); Driver.door(c, self, 0.0); return
+	Driver.door(c, self, 0.0); _door(c.global_position)
+	if life != lives: Driver.unseat(c); return
 	if out:
-		Driver.unseat(c); h.visible = true
-		var shut := create_tween(); shut.tween_method(swing, 1.0, 0.0, 0.25)
+		Driver.unseat(c)
+		h.model.rotation.y = c.rotation.y + PI + h.turn; h._play("idle"); h.visible = true
 
 ## How fast a car can turn at speed v, in radians a second: tight when slow, and no more than the tyres hold when fast.
 static func turn_rate(v: float) -> float: return minf(1.9 * minf(absf(v) / 6.0, 1.0), 18.0 / maxf(absf(v), 1.0))
@@ -1402,7 +1368,7 @@ func _police(dt: float) -> void:
 		wanted_t = maxf(0.0, wanted_t + (dt if searching else -2.0 * dt))  # a glimpse costs you twice its length, not the whole countdown
 		if wanted_t > 20.0:
 			wanted -= 1; wanted_t = 0.0
-			if wanted == 0: quip("lost"); folk.post("lost")
+			if wanted == 0: folk.post("lost")
 	if wanted == 0: heat = 0
 	_roadblocks(dt)
 
@@ -1447,7 +1413,7 @@ func _officer(p: Dictionary, n: Node3D, dt: float) -> void:
 	p.grab = float(p.grab) + dt
 	if p.grab < GRAB: return
 	p.grab = 0.0
-	if car: _say("OUT OF THE CAR", "Hands where they can see them."); use(true); main.mark("dragged_out")
+	if car: use(true); main.mark("dragged_out")
 	else: booked()
 
 func _officer_go(p: Dictionary, n: Node3D, way: Vector3, v: float, dt: float) -> void:
@@ -2519,7 +2485,7 @@ func _seats() -> void:
 func _physics_process(dt: float) -> void:
 	if main.state != "play" or hero() == null: return
 	_seats()
-	cool -= dt; banner_t -= dt; quip_t -= dt; clock += dt
+	cool -= dt; banner_t -= dt; clock += dt
 	if not epilogue.is_empty() and banner_t <= 0.0: _epilogue()
 	_populate(dt); _walk(dt); traffic.tick(dt)
 	if car and mission.has("ride") and car == mission.get("car"): _ride(dt)  # riding shotgun: Dad has the wheel

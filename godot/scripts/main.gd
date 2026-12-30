@@ -395,7 +395,7 @@ func new_game() -> void:
 		if pick < 0: ui.settings(show_title, "NEW GAME"); return  # all three used: the player picks which one to replace
 		use_slot(pick); Engine.set_meta("vv_newslot", true)
 		if not settings.get("tutorial_done", false): Engine.set_meta("vv_tutorial", true)
-	var first := area if qa != "" else ("brookswood" if areas.has("brookswood") and not phone_web() else home_area())  # Joshua starts at home (a scripted run: where --area put him)
+	var first := area if qa != "" else ("brookswood" if areas.has("brookswood") else home_area())  # Joshua starts at home (a scripted run: where --area put him)
 	if area != first and not areas.is_empty() and qa == "": _reload_to({"area": first, "fresh": true}); return  # (QA can start anywhere with --area)
 	hero_areas.clear(); for h in HEROES: hero_areas[h] = first if h == "Joshua" else home_area()
 	spots.clear()
@@ -538,7 +538,7 @@ func job_done() -> void:
 ## down behind him. (Headless QA swaps at once.)
 var switching := false
 func switch_to(name: String) -> void:
-	if switching or state != "play": return
+	if switching or state != "play" or action.entering: return  # not mid-climb: the other hero would end up in the seat
 	if shops: shops.leave()  # he waits at the store's door, not in its room
 	if web and (not await web.ready_for(name, true) or switching or who == name): return
 	if qa != "" and Engine.get_write_movie_path() == "":
@@ -1484,15 +1484,10 @@ func _qa_runner(check: Callable) -> void:
 	A.banner_t = 0.0; A._epilogue(); var e1: String = A.banner; A.banner_t = 0.0; A._epilogue(); var e2: String = A.banner
 	check.call(e_pass.begins_with("MISSION PASSED") and e_left == 2 and e1 == "ONE\na" and e2 == "TWO\nb" and A.epilogue.is_empty() and ui._bars.size() == 2, "the finale's epilogue plays line by line after the pass (%s, %s)" % [e1.replace("\n", " "), e2.replace("\n", " ")])
 	A.end_mission(); A.banner_t = 0.0
-	# one-liners: the hero speaks on the stars, the cooldown holds the next, the lines take turns
-	A.end_mission(); A.wanted = 0; A.quip_t = 0.0; A.banner_t = 0.0
-	A.crime(1); var q1: String = A.banner
-	A.wanted = 0; A.banner_t = 0.0; A.quip("lost"); var q2: String = A.banner
-	A.quip_t = 0.0; A.banner_t = 0.0; A.quip("stars"); var q3: String = A.banner
-	var said := false
-	for l in A.QUIPS[who].stars: if q1 == who.to_upper() + "\n\"%s\"" % l: said = true
-	check.call(said and q2 == q1 and q3 != q1, "the hero says a one-liner when the stars come, once per 30 s, and the next is a new line (%s)" % q3.replace("\n", " "))
-	A.wanted = 0; A.quip_t = 0.0; A.banner_t = 0.0; A.banner = ""
+	A.end_mission(); A.wanted = 0; A.banner_t = 0.0; A.banner = ""
+	A.crime(1)
+	check.call(A.banner == "", "no chatter on screen when the stars come (%s)" % A.banner.replace("\n", " "))
+	A.wanted = 0; A.banner_t = 0.0; A.banner = ""
 	# a rain mission rains from its first frame and holds through a forecast change (films run under QA's dry rule)
 	A.run_mission({"title": "QA", "rain": true, "places": {"spot": "here"}, "steps": [{"type": "hold", "at": "spot", "r": 30.0, "s": 99.0}]})
 	var r_in := rain; _wx_t = 0.0; _weather(0.01)
@@ -1897,6 +1892,16 @@ func _qa_traffic(check: Callable) -> void:
 		var b: AABB = D.box(d, A); var sk: Skeleton3D = fig.get_meta("skel")
 		var head: Vector3 = fig.transform * (fig.get_meta("to") as Transform3D) * sk.get_bone_global_pose(sk.find_bone("head_end")).origin
 		check.call(head.y < b.end.y and head.y > b.position.y + 0.6 and head.x < 0.0, "the driver sits on the left, head under the roof (%.2f of %.2f m)" % [head.y, b.end.y])
+		var g: Dictionary = D.geom(d, A); var low := 99.0; var tall := -99.0
+		var put := func(n: String) -> Vector3: return fig.transform * (fig.get_meta("to") as Transform3D) * sk.get_bone_global_pose(sk.find_bone(n)).origin
+		for k in 49:
+			D.pose_at(fig, k * D.T / 48.0)
+			low = minf(low, minf(put.call("LeftFoot").y, put.call("RightFoot").y))
+			tall = maxf(tall, put.call("Head").y)
+		var hands: float = maxf(put.call("LeftHand").distance_to(g.wheel), put.call("RightHand").distance_to(g.wheel))
+		check.call(low > -0.02 and tall < 2.3 and hands < 0.45, "climbing in: feet stay on top of the road, he ends with both hands by the wheel (lowest %.2f, hands %.2f m)" % [low, hands])
+		var path: Array = D.approach(d, A, d.to_global(Vector3(3.0, 0.0, 0.0)))
+		check.call(path.size() == 3 and path.all(func(q: Vector3): return absf(d.to_local(q).x) > 0.9 or d.to_local(q).z > 1.5), "from the far side he walks round the back of the car, not through it")
 		var mine: Array = D.bodywork(d)
 		check.call(not mine.is_empty() and mine.all(func(mi): return not fig.is_ancestor_of(mi)), "dents and paint stay off the driver")
 		var whole: Array = d.find_children("*", "MeshInstance3D", true, false).map(func(mi): return mi.mesh)
@@ -2645,8 +2650,7 @@ func _pick_area() -> void:
 	if not areas.has(area): area = "downtown"
 	area = fit_area(area)  # downtown and the corridor run a phone browser out of WebGL memory
 
-## Phone browsers (iPhone/Android Safari, Chrome) get the small towns and the low preset: the full downtown loses the WebGL context mid-load.
-const PHONE_HEAVY := ["downtown", "corridor"]
+## The browser build is Brookswood only: one small town loads fast and doesn't run a phone out of graphics memory.
 static var _phone := -1
 ## 5.1: the game opens true full screen once for everyone (Settings > Graphics > Full screen turns it off and that sticks).
 static func fs_default(s: Dictionary) -> void:
@@ -2662,8 +2666,8 @@ static func phone_web() -> bool:
 	return _phone == 1
 ## iPadOS Safari reports a Mac, so the web_ios tag misses it; a Mac never has a touch screen.
 static func ipad_web() -> bool: return OS.has_feature("web") and bool(JavaScriptBridge.eval("navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform)", true))
-static func home_area() -> String: return "lonsdale" if phone_web() else "downtown"
-static func fit_area(a: String) -> String: return home_area() if phone_web() and a in PHONE_HEAVY else a
+static func home_area() -> String: return "brookswood" if OS.has_feature("web") else "downtown"
+static func fit_area(a: String) -> String: return "brookswood" if OS.has_feature("web") else a
 
 func town_name() -> String: return String(areas.get(area, {}).get("name", area)).to_upper()
 
@@ -2705,7 +2709,7 @@ func _edge(dt: float) -> void:
 			var deep := 400.0 if a == handoff.get("from", "") and arrived_t < 40.0 else 150.0  # just left it: only go back in if you really drive in
 			if _inside(from_latlon(ll, a), a, deep): _handoff(a, ll); return
 	elif areas.has("corridor") and not _inside(p, area, 40.0):
-		if phone_web():  # no corridor in a phone browser: the town's edge is the end of the map
+		if OS.has_feature("web"):  # Brookswood only in a browser: the town's edge is the end of the map
 			action.car_v = -action.car_v * 0.3; action._say("END OF THE MAP", "Get the app for the whole Lower Mainland."); return
 		if not action.step().is_empty():  # a mission keeps you in town
 			action.car_v = -action.car_v * 0.3; action._say("STAY IN TOWN", "You're on a job."); return

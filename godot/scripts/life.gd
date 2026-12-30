@@ -21,7 +21,6 @@ var scene := {}            # the street scene going on: {kind, at, t, cast, line
 var next_in := 100.0
 var staged := 0
 var _said := {}            # template key -> how many times used, so lines take turns
-var _pop_t := 0.0
 
 # --- witnesses ----------------------------------------------------------------------------
 
@@ -230,7 +229,6 @@ func post(key: String) -> void:
 	if not feed.is_empty() and feed[0][1] == text: return
 	feed.push_front([HANDLES[(feed.size() * 3 + i) % HANDLES.size()], text])
 	if feed.size() > 12: feed.pop_back()
-	if _pop_t <= 0.0: _pop_t = 14.0; main.ui.post_card(feed[0][0], text)
 
 # --- pieces ---------------------------------------------------------------------------------------
 
@@ -238,7 +236,7 @@ func reset() -> void:
 	calling = {}; scene = {}; next_in = 100.0  # action.reset() frees the walkers and cars
 
 func tick(dt: float) -> void:
-	_pop_t -= dt; _call_tick(dt); _scene_tick(dt)
+	_call_tick(dt); _scene_tick(dt)
 
 func _clip(p: Dictionary, clip: String) -> void:
 	if p.anim and p.anim.has_animation(clip): p.anim.get_animation(clip).loop_mode = Animation.LOOP_LINEAR; p.anim.play(clip)
