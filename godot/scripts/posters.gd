@@ -11,7 +11,7 @@ const SHOTS := {
 	"joshua": [[741, 1.5, -105], [897, 7, -64], 30.0, 20.6, 0.8, 5.0, [["Joshua", 2.3, 0.42, -14, "Casual_Walk", 0.5, true], ["sedan", 12, -2.6, 10]]],
 	"ben": [[-141, 1.5, 842], [-250, 7, 958], 30.0, 18.4, 0.0, 5.0, [["Ben", 2.1, 0.42, -26, "Idle", 0.6], ["taxi", 11, -2.4, -24]]],
 	"sarah": [[-1672, 1.45, -447], [-1560, 7, -560], 30.0, 18.9, 0.0, 5.0, [["Sarah", 2.0, 0.40, 10, "Idle", 0.4], ["sedan", 12, -2.6, -30]]],
-	"dad": [[-903, 1.5, 20], [-1010, 7, -80], 32.0, 7.4, 0.0, 6.0, [["Brian", 2.2, 0.52, -40, "Idle", 0.9], ["van", 8.5, -1.7, -58]]],
+	"dad": [[-903, 1.5, 20], [-1010, 7, -80], 32.0, 7.4, 0.0, 6.0, [["Brian", 2.2, 0.52, -40, "Idle", 0.9], ["truck", 8.5, -1.7, -58]]],
 	"run": [[-92, 0.8, 203], [-300, 26, 8], 38.0, 13.6, 0.0, 14.0, [["Joshua", 3.9, 0.55, 8, "Run_02", 0.28], ["cruiser", 14, -2.2, 10]]],
 	"skyline": [[-150, 20, 1500], [-150, 62, 500], 42.0, 19.7, 0.0, 0.0, []],
 	"night": [[-60, 88, 330], [-280, 36, 20], 52.0, 21.6, 0.0, 0.0, []],
@@ -56,7 +56,9 @@ func _stage(s: Array) -> void:
 			var h: CharacterBody3D = preload("res://scripts/player.gd").new(); stage.add_child(h); h.global_position = p; h.yaw = yaw
 			h.wear(load(main.HEROES[w[0]].scene), main.HEROES[w[0]].anims); h.process_mode = Node.PROCESS_MODE_DISABLED; h.gun.visible = w.size() > 6
 			var clip: String = w[4]
-			h.anim.process_mode = Node.PROCESS_MODE_ALWAYS; h.anim.play(clip); h.anim.seek(float(w[5]), true); h.anim.speed_scale = 0.0
+			h.anim.process_mode = Node.PROCESS_MODE_ALWAYS; h.anim.play(clip); h.anim.seek(float(w[5]), true); h.anim.speed_scale = 0.001  # not zero: a still skeleton never runs its arm fix
+			if h.skel: h.skel.process_mode = Node.PROCESS_MODE_ALWAYS
+			if h.arm_fix: h.arm_fix.influence = 1.0  # player._process does this in play, and it's off here: without it the arms stick out
 			# a warm key from one side and a cool rim from behind, like a film set
 			_light(p + Vector3(0, 2.3, 0) - fw * 2.2 + rt * 1.7, Color("#ffd9b0"), lerpf(0.5, 1.7, dark) * (0.5 if s[6].size() > 4 else 1.0), 6.0)  # in a group each face gets its neighbours' lights too
 			_light(p + Vector3(0, 2.6, 0) + fw * 1.6 - rt * 1.2, Color("#7fb2ff") if dark > 0.3 else Color("#ffc58a"), 2.6, 5.0)

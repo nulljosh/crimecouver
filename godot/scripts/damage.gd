@@ -34,6 +34,7 @@ func wrecked(n: Node3D) -> bool: return n != null and n.get_meta("wreck", false)
 func half(n: Node3D) -> Vector3:
 	match String(n.get_meta("kind", "sedan")):
 		"van": return Vector3(1.05, 1.15, 2.8)
+		"truck": return Vector3(1.0, 0.95, 2.75)
 		"boat": return Vector3(1.2, 0.9, 3.4)
 		"taxi": return Vector3(0.95, 0.8, 2.3)
 	return Vector3(1.0, 0.8, 2.3)
@@ -96,6 +97,7 @@ func _paint_of(n: Node3D) -> Color:
 	match str(n.get_meta("kind", "sedan")):  # the textured bodies keep a white albedo: their colour is in the texture
 		"taxi": return Color("#f0b81c")
 		"van": return Color("#e9eaec")
+		"truck": return Color("#707275")
 	for mi in n.find_children("*", "MeshInstance3D", true, false):
 		if mi.mesh == null or mi.mesh.get_surface_count() == 0: continue
 		var m = mi.get_surface_override_material(0)

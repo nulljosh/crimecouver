@@ -283,7 +283,7 @@ func _borrow_anims(path: String) -> void:
 		anim.add_animation_library("", lib)
 	donor.free()
 
-## Exported PBR materials come in fully metallic when there's no metal map, which turns cloth and skin black.
+## Exported PBR materials come in metallic, which turns cloth and skin black, or shiny. Nobody here is made of metal.
 ## Pure-white albedo (sneakers, collars) blows out under the filmic sun, so it's toned to a soft off-white.
 func _materials() -> void:
 	for mi in model.find_children("*", "MeshInstance3D", true, false):
@@ -293,8 +293,7 @@ func _materials() -> void:
 			var m := mesh.surface_get_material(i)
 			if not (m is BaseMaterial3D): continue
 			m = m.duplicate()
-			if m.metallic_texture == null: m.metallic = 0.0
-			m.roughness = maxf(m.roughness, 0.7)
+			m.metallic = 0.0; m.metallic_specular = 0.2; m.normal_scale = 0.6; m.roughness = 1.0  # cloth and skin: the models' own metal maps made a wool sweater shine like leather
 			mi.set_surface_override_material(i, m)
 
 func _feet() -> void:

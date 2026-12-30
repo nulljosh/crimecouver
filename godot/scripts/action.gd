@@ -12,7 +12,7 @@ const CAR_LIFT := 0.74        # sedan.glb's floor sits 0.308 below its origin
 const CAR_TURN := -PI / 2     # the sedan's nose points down -X
 # More traffic bodies made for the game (Higgsfield image, Meshy mesh): [path, length in metres, turn that
 # points the nose down -Z]. car_body() measures each once and fits it to the street: wheels on y = 0, centred.
-const BODIES := {"taxi": ["res://assets/cars/taxi.glb", 4.6, -PI / 2], "van": ["res://assets/cars/van.glb", 5.6, -PI / 2]}
+const BODIES := {"taxi": ["res://assets/cars/taxi.glb", 4.6, -PI / 2], "van": ["res://assets/cars/van.glb", 5.6, -PI / 2], "truck": ["res://assets/cars/truck.glb", 5.5, -PI / 2]}
 const MAX_PEDS := 32  # on an ordinary computer in the middle of the day: times busy()
 const MAX_CARS := 14
 ## How full the streets are through the day: rush hours, a slow evening, nobody at 4 am. Strong computers (HD lighting) get
@@ -40,6 +40,7 @@ var cars: Array[Node3D] = []
 var car: Node3D = null        # the car you're driving
 var car_v := 0.0
 var car_h := 0.0              # heading, same convention as player.yaw
+var car_top := 19.0           # what full throttle would reach right now: the autopilot holds a speed as a share of it
 var wanted := 0
 var wanted_t := 0.0
 var kills := 0
@@ -212,7 +213,7 @@ func _spawn_parked(me: Vector2) -> void:
 		for c in cars: if Vector2(c.global_position.x, c.global_position.z).distance_to(q) < 12.0: ok = false
 		if ok:
 			var roll := randf(); var kind := "taxi" if roll < 0.1 else ("van" if roll < 0.24 else "sedan")
-			var pc := add_car(q, street_dir(q), kind)
+			var pc := add_car(q, street_dir(q), kind, maxf(3.6, city.half_width(q) - 1.1)); pc.set_meta("kerb", true)  # against this street's own kerb: at 3.2 m he sat in the lane and jammed the block
 			if kind == "sedan": paint(pc, Color(traffic.PAINT[randi() % traffic.PAINT.size()]))
 			return
 
@@ -306,18 +307,23 @@ func car_body(kind := "sedan") -> Node3D:
 	var m: Node3D = (load(BODIES[kind][0]) as PackedScene).instantiate()
 	var turn: float = BODIES[kind][2]
 	if not _fits.has(kind):
-		var box := AABB(); var first := true
-		for mi in m.find_children("*", "MeshInstance3D", true, false):
-			var t: Transform3D = mi.transform; var p: Node = mi.get_parent()
-			while p != m and p != null: t = (p as Node3D).transform * t; p = p.get_parent()
-			var b: AABB = t * mi.get_aabb()
-			box = b if first else box.merge(b); first = false
+		var box := car_box(m)
 		var sc: float = BODIES[kind][1] / maxf(box.size.x, box.size.z)
 		var mid := Basis(Vector3.UP, turn) * Vector3(box.get_center().x, 0.0, box.get_center().z) * sc
 		_fits[kind] = [sc, Vector3(-mid.x, -box.position.y * sc, -mid.z)]
 	var f: Array = _fits[kind]
 	m.rotation.y = turn; m.scale = Vector3.ONE * float(f[0]); m.position = f[1]
 	return m
+
+## The box round every mesh of a car body, in the body's own units.
+func car_box(m: Node3D) -> AABB:
+	var box := AABB(); var first := true
+	for mi in m.find_children("*", "MeshInstance3D", true, false):
+		var t: Transform3D = mi.transform; var p: Node = mi.get_parent()
+		while p != m and p != null: t = (p as Node3D).transform * t; p = p.get_parent()
+		var b: AABB = t * mi.get_aabb()
+		box = b if first else box.merge(b); first = false
+	return box
 
 ## The charter boat (False Creek): a white hull with a blue stripe, a pointed bow and a cabin aft. Bow is -Z, like the cars.
 func _boat_body() -> Node3D:
@@ -363,10 +369,10 @@ func smooth(n: Node3D) -> void:
 	lamplit(n)
 	n.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_ON; n.reset_physics_interpolation()
 
-func add_car(at: Vector2, dir: Vector2, kind := "sedan") -> Node3D:
+func add_car(at: Vector2, dir: Vector2, kind := "sedan", off := 3.2) -> Node3D:
 	var c := Node3D.new(); add_child(c); c.set_meta("kind", kind)
 	var m: Node3D = car_body(kind); c.add_child(m)
-	var side := dir.orthogonal() * 3.2  # parked at the kerb, not in the lane centre
+	var side := dir.orthogonal() * off  # parked at the kerb, not in the lane centre
 	var p := at + side
 	if city.blocked(p): p = at - side
 	c.global_position = Vector3(p.x, 0.0, p.y); c.rotation.y = atan2(-dir.x, -dir.y)
@@ -482,6 +488,12 @@ func _bump(p: Dictionary, n: Node3D) -> void:
 	if l >= BUMP_R or l < 0.001: return
 	var sep := d / l; var hv := Vector2(h.velocity.x, h.velocity.z).length()
 	var push := (BUMP_R - l)
+	if hv < 0.3:  # you're standing still and he walked into you: he steps round and carries on. No shove, no jab
+		var round := sep.cross(Vector3.UP); if round.dot(Vector3(p.dir.x, 0, p.dir.y)) < 0.0: round = -round
+		var past: Vector3 = n.global_position + sep * push + round * 1.2 * get_physics_process_delta_time()
+		if not city.blocked(Vector2(past.x, past.z)): n.global_position = past
+		else: p.dir = -p.dir
+		return
 	h.global_position -= sep * push * 0.5
 	var shove := push * 0.5 + (0.9 if hv > 4.5 else 0.0)  # running hits harder
 	var to: Vector3 = n.global_position + sep * shove
@@ -489,10 +501,10 @@ func _bump(p: Dictionary, n: Node3D) -> void:
 	else: h.global_position -= sep * push * 0.5  # they're against a wall: you take all of it
 	var side := Vector3(-sep.z, 0, sep.x); var hvel := Vector3(h.velocity.x, 0, h.velocity.z)
 	if hvel.length() > 0.3: h.global_position += side * signf(side.dot(hvel) + 0.001) * minf(hvel.length(), 3.0) * get_physics_process_delta_time()  # and slide round them, the way you're already leaning
-	if p.get("bump_t", 0.0) <= 0.0:
-		bumps += 1; p["bump_t"] = 1.2 if hv > 4.5 else 0.6
+	if p.get("bump_t", 0.0) <= 0.0 and clock - float(p.get("bumped_at", -99.0)) > 6.0:  # once, not every time you touch
+		bumps += 1; p["bumped_at"] = clock; p.dir = Vector2(sep.x, sep.z); p["bump_t"] = 1.2 if hv > 4.5 else 0.6
 		n.rotation.y = atan2(-sep.x, -sep.z)  # turn round to see who did that
-		if p.anim and p.anim.has_animation("Right_Jab_from_Guard") and p.get("react_t", 0.0) <= 0.0:  # then a jab from Joshua's guard (not while fleeing or filming)
+		if p.anim and hv > 4.5 and p.anim.has_animation("Right_Jab_from_Guard") and p.get("react_t", 0.0) <= 0.0:  # then a jab from Joshua's guard (not while fleeing or filming)
 			p.anim.get_animation("Right_Jab_from_Guard").loop_mode = Animation.LOOP_NONE; p.anim.play("Right_Jab_from_Guard")
 		if hv > 4.5: create_tween().tween_property(n, "rotation:x", -0.25, 0.12); get_tree().create_timer(0.5).timeout.connect(func(): if is_instance_valid(n) and not p.dead: n.rotation.x = 0.0)
 
@@ -923,6 +935,17 @@ func _get_in(h: Node3D, c: Node3D) -> void:
 	_door(door)
 	entering = false
 
+## How fast a car can turn at speed v, in radians a second: tight when slow, and no more than the tyres hold when fast.
+static func turn_rate(v: float) -> float: return minf(1.9 * minf(absf(v) / 6.0, 1.0), 18.0 / maxf(absf(v), 1.0))
+
+## A trunk or a pole in front of the car (`way`: where it's heading): how far off its middle, or INF.
+func _post(at: Vector2, way: Vector2) -> float:
+	var e: Vector3 = D.half(car)
+	for q: Vector2 in main.props.posts_near(at):
+		var a := (q - at).dot(way); var l := (q - at).dot(way.orthogonal())
+		if a > 0.0 and a < e.z + 0.15 and absf(l) < e.x + 0.1: return l
+	return INF
+
 func _drive(dt: float) -> void:
 	var h := hero()
 	var thr := Input.get_axis("back", "forward"); var st := Input.get_axis("right", "left")
@@ -936,13 +959,16 @@ func _drive(dt: float) -> void:
 		if Engine.get_physics_frames() % 240 == 0: _say("ENGINE DEAD", "Find another car.")
 	elif eng < 40.0: top *= 0.45 + 0.55 * eng / 40.0; thr *= 0.6 + 0.4 * absf(sin(clock * 6.0))  # it coughs
 	var tune := float(car.get_meta("engine_lvl", 0)); top *= 1.0 + 0.15 * tune  # respray engine upgrades
+	car_top = top
 	car_v = move_toward(car_v, thr * top if thr != 0.0 else 0.0, (11.0 * (1.0 + 0.25 * tune) if thr != 0.0 else 6.0) * dt)
-	car_h += st * clampf(car_v / 6.0, -1.0, 1.0) * 1.9 * dt
+	st = move_toward(float(car.get_meta("wheel", 0.0)), st, (4.0 if st != 0.0 else 6.0) * dt); car.set_meta("wheel", st)  # the wheel takes a quarter second to turn: a key is all or nothing, and the car snapped round with it
+	car_h += st * signf(car_v) * turn_rate(car_v) * dt
 	var fwd := Vector2(-sin(car_h), -cos(car_h))
 	var cur := Vector2(car.global_position.x, car.global_position.z)
 	var nxt := cur + fwd * car_v * dt
 	var sp := absf(car_v); var dir3 := Vector3(fwd.x, 0, fwd.y) * signf(car_v)
 	var bumper := car.global_position + dir3 * 2.2 + Vector3(0, 0.75, 0)
+	var post := INF if boat else _post(nxt, fwd * signf(car_v))
 	var parked = _parked_hit(cur, nxt + fwd * signf(car_v) * 0.4)
 	if boat:  # on the water the shore is the wall: bump off it, and the hull rocks with the speed
 		if not city.wet(nxt + fwd * signf(car_v) * 3.2): car_v = -car_v * 0.25; nxt = cur
@@ -963,13 +989,15 @@ func _drive(dt: float) -> void:
 		var lat: float = (nxt - pq).dot(pf.orthogonal())
 		if absf(fwd.dot(pf)) > 0.97 and absf(lat) > D.half(parked).x + 0.2:  # side by side: a scrape along its flank, not a crash
 			# (within 14 degrees: at 0.85, 32 degrees, a car parked at an angle let you drive straight through its nose)
-			car_v *= 0.92; nxt += pf.orthogonal() * signf(lat) * 0.3
+			car_v *= 0.97; nxt += pf.orthogonal() * signf(lat) * 0.05
 		elif sp > 3.0:
 			_crash(parked, bumper, dir3, sp); car_v *= 0.3
 			if sp > 24.0 and _eject(sp, bumper): return
 			if not cops.any(func(k): return k.node == parked): D.shove(parked, fwd * car_v * 2.0)
 		else: car_v = -car_v * 0.3; nxt = cur
-	elif not boat and city.blocked(nxt + fwd * signf(car_v) * 2.3):  # bumper hits a wall: bounce, and crumple if you were moving
+	elif post != INF and absf(post) > D.half(car).x - 0.3:  # only a corner of the bumper: it slides past
+		car_v *= 0.98; nxt -= (fwd * signf(car_v)).orthogonal() * signf(post) * 0.06
+	elif not boat and (post != INF or city.blocked(nxt + fwd * signf(car_v) * 2.3)):  # bumper hits a wall: bounce, and crumple if you were moving
 		if sp > 5.0: D.hit(car, bumper, -dir3, maxf(2.0, (sp - 8.0) * 1.2)); D.crunch(bumper, sp)
 		if sp > 24.0 and _eject(sp, bumper): return
 		car_v = -car_v * 0.25; nxt = cur
@@ -1370,18 +1398,18 @@ const MISSIONS := {
 		],
 	},
 	"repo": {
-		"hero": "Brian", "giver": "BEN", "title": "REPO", "sub": "Pierce took your work van as \"collateral\". It's in his condo parkade in Olympic Village.",
-		"places": {"garage": "home", "parkade": [777, 1479, "curb"], "van": [777, 1479, "curb", 30.0]},  # Dad's garage on Yew St, Pierce's parkade by the Village, the van round the corner
-		"car": ["van", "garage"], "body": "van", "reward": 900, "film": 2100.0, "limit": 2100.0, "passed": "Dad: \"Forty-two dollars a day to park down there. They can keep the ticket.\"",
+		"hero": "Brian", "giver": "BEN", "title": "REPO", "sub": "Pierce took your work truck as \"collateral\". It's in his condo parkade in Olympic Village.",
+		"places": {"garage": "home", "parkade": [777, 1479, "curb"], "truck": [777, 1479, "curb", 30.0]},  # Dad's garage on Yew St, Pierce's parkade by the Village, the truck round the corner
+		"car": ["truck", "garage"], "body": "truck", "reward": 900, "film": 2100.0, "limit": 2100.0, "passed": "Dad: \"Forty-two dollars a day to park down there. They can keep the ticket.\"",
 		"fail": ["CANUCKED", "BOOKED"],
 		"steps": [
 			{"type": "steal", "text": "Get a car (E)"},
 			{"type": "drive_to", "at": "parkade", "r": 18.0, "slow": 4.0, "text": "Drive to Pierce's parkade in Olympic Village"},
-			{"type": "kill", "at": "parkade", "n": 2, "text": "Take out the vests guarding the van (red tags)", "say": ["OLYMPIC VILLAGE", "Two vests. One of them is eating a sandwich in your van."]},
-			{"type": "steal", "this": true, "text": "Take back the van (E)", "call": ["MOM", "Brian. Is that your van on the news?"], "say": ["THE VAN", "Still smells like garage door grease. Good."]},
+			{"type": "kill", "at": "parkade", "n": 2, "text": "Take out the vests guarding the truck (red tags)", "say": ["OLYMPIC VILLAGE", "Two vests. One of them is eating a sandwich in your truck."]},
+			{"type": "steal", "this": true, "text": "Take back the truck (E)", "call": ["MOM", "Brian. Is that your truck on the news?"], "say": ["THE TRUCK", "Still smells like garage door grease. Good."]},
 			{"type": "stars", "n": 2, "text": "Lose the cops", "say": ["PIERCE CALLED IT IN", "He reported his collateral stolen."]},
 			{"type": "lose_stars", "at": "parkade", "text": "Lose the cops"},
-			{"type": "drive_to", "at": "garage", "r": 14.0, "slow": 4.0, "text": "Bring the van home to the garage"},
+			{"type": "drive_to", "at": "garage", "r": 14.0, "slow": 4.0, "text": "Bring the truck home to the garage"},
 		],
 	},
 	"seagull_season": {
@@ -1402,22 +1430,22 @@ const MISSIONS := {
 	"spring_tension": {
 		"giver": "MOM", "hero": "Brian", "title": "SPRING TENSION", "sub": "A torsion spring snapped on West 4th. There's a Wattson trapped behind the door and its owner is \"working from the car\".",
 		"places": {"garage": "home", "client": [-2400, 1532, "curb"]},  # a house on West 4th in Kits
-		"car": ["garage", "client"], "body": "van", "reward": 250, "film": 420.0, "limit": 900.0,
+		"car": ["garage", "client"], "body": "truck", "reward": 250, "film": 420.0, "limit": 900.0,
 		"passed": "The Wattson owner offers to pay in exposure. Dad invoices him anyway.",
 		"fail": ["CANUCKED", "BOOKED"],
 		"steps": [
-			{"type": "steal", "this": true, "text": "Get in the van (E)"},
+			{"type": "steal", "this": true, "text": "Get in the truck (E)"},
 			{"type": "drive_to", "at": "client", "r": 16.0, "slow": 4.0, "time": 120.0, "text": "Get the spring to West 4th before his standup"},
 			{"type": "walk_to", "at": "client", "r": 3.0, "text": "Walk up to the garage"},
 			{"type": "hold", "at": "client", "r": 5.0, "s": 8.0, "text": "Wind the new spring. Thirty quarter turns", "say": ["WEST 4TH", "\"Can you do it quietly? I'm on a call with Singapore.\""]},
-			{"type": "steal", "this": true, "text": "Back in the van (E)", "call": ["MOM", "Did he pay? Brian. Did he pay."]},
+			{"type": "steal", "this": true, "text": "Back in the truck (E)", "call": ["MOM", "Did he pay? Brian. Did he pay."]},
 			{"type": "drive_to", "at": "garage", "r": 14.0, "slow": 4.0, "text": "Back to the garage"},
 		],
 	},
 	"rainy_day": {
 		"hero": "Brian", "crew": ["Joshua"], "giver": "JOSHUA", "title": "RAINY DAY", "sub": "Pierce and Vance are sailing out of Coal Harbour with the deposits and my drive. Pick me up at Waterfront.",
 		"places": {"garage": "home", "waterfront": [471, -318, "curb"], "marina": [-457, -801, "curb"]},  # Waterfront station, the Coal Harbour marina
-		"car": ["garage", "waterfront"], "body": "van", "reward": 10000, "film": 1800.0, "limit": 1800.0, "rain": true,
+		"car": ["garage", "waterfront"], "body": "truck", "reward": 10000, "film": 1800.0, "limit": 1800.0, "rain": true,
 		"passed": "It starts raining. Joshua's app hits number one. FastFollow's copy is still in review.",
 		"epilogue": [  # the story's last word, after the finale
 			["JOSHUA", "\"Number one in Canada. Number forty in Lithuania. I'll take it.\""],
@@ -1428,10 +1456,10 @@ const MISSIONS := {
 		],
 		"fail": ["CANUCKED", "BOOKED"],
 		"steps": [
-			{"type": "steal", "this": true, "text": "Get in the van (E)"},
+			{"type": "steal", "this": true, "text": "Get in the truck (E)"},
 			{"type": "drive_to", "at": "waterfront", "r": 18.0, "slow": 4.0, "text": "Pick up Joshua at Waterfront station", "call": ["MOM", "Bring a jacket. It's going to rain. It's always going to rain."]},
 			{"type": "switch", "hero": "Joshua", "at": "waterfront", "text": "Joshua takes it from here", "say": ["JOSHUA", "\"Dad, keep the engine running. I'll get the drive.\""]},
-			{"type": "steal", "this": true, "text": "Get in Dad's van. He's driving (E)"},
+			{"type": "steal", "this": true, "text": "Get in Dad's truck. He's driving (E)"},
 			{"type": "ride", "at": "marina", "n": 4, "v": 11.0, "text": "Dad drives to the marina. Drop Pierce's vests on the way (red tags)", "say": ["BRIAN", "\"Seatbelt. Then shoot.\""]},
 			{"type": "pickup", "at": "marina", "color": "#3aa0ff", "text": "Grab the drive off the yacht", "say": ["THE DRIVE", "Every backup since you were fifteen."]},
 			{"type": "kill", "at": "marina", "n": 2, "text": "Pierce's vests on the dock (red tags)", "say": ["COAL HARBOUR", "Pierce's yacht. Vance's money. Your drive."]},
@@ -1440,29 +1468,29 @@ const MISSIONS := {
 		],
 	},
 	"no_pay_no_door": {
-		"hero": "Ben", "giver": "DAD", "title": "NO PAY, NO DOOR", "sub": "Harlan Vance's showhome door is off its track. Take the van. No discounts.",
+		"hero": "Ben", "giver": "DAD", "title": "NO PAY, NO DOOR", "sub": "Harlan Vance's showhome door is off its track. Take the truck. No discounts.",
 		"places": {"home": "home", "show": [-893, 400, "curb"], "remote": [-846, 378, "curb"]},  # Ben's in Yaletown, Vance's showhome at Davie and Burrard
-		"car": ["home", "show"], "body": "van", "reward": 350, "passed": "Dad: \"Net 90. He gets his remote back in 90 days.\"",
+		"car": ["home", "show"], "body": "truck", "reward": 350, "passed": "Dad: \"Net 90. He gets his remote back in 90 days.\"",
 		"fail": ["CANUCKED", "BOOKED"],
 		"steps": [
-			{"type": "steal", "this": true, "text": "Get in Dad's van (E)"},
+			{"type": "steal", "this": true, "text": "Get in Dad's truck (E)"},
 			{"type": "drive_to", "at": "show", "r": 16.0, "slow": 4.0, "time": 200.0, "text": "Get to Harlan's showhome before it opens", "call": ["MOM", "Ben, Harlan Vance's wife is in my book club. Be nice. Not too nice."]},
 			{"type": "walk_to", "at": "show", "r": 3.0, "text": "Walk to the garage door"},
 			{"type": "hold", "at": "show", "r": 5.0, "s": 6.0, "text": "Put the door back on its track", "say": ["SHOWHOME", "Off its track. Two cables and a bent roller."]},
 			{"type": "pickup", "at": "remote", "color": "#3aa0ff", "text": "No pay, no door. Take his remote", "say": ["HARLAN", "\"Bill my assistant. Net 90.\""]},
-			{"type": "steal", "this": true, "text": "Back in the van (E)"},
-			{"type": "stars", "n": 1, "text": "Get the van home", "say": ["HARLAN CALLED THE COPS", "On his own garage door guy."]},
-			{"type": "drive_to", "at": "home", "r": 14.0, "slow": 4.0, "text": "Get the van home to Yaletown"},
+			{"type": "steal", "this": true, "text": "Back in the truck (E)"},
+			{"type": "stars", "n": 1, "text": "Get the truck home", "say": ["HARLAN CALLED THE COPS", "On his own garage door guy."]},
+			{"type": "drive_to", "at": "home", "r": 14.0, "slow": 4.0, "text": "Get the truck home to Yaletown"},
 		],
 	},
 	"sliding_doors": {
 		"hero": "Ben", "giver": "JOSHUA", "title": "SLIDING DOORS", "sub": "Harlan Vance's presale deposits paid for FastFollow. The ledger is in his parkade office. Clone the gate.",
 		"places": {"home": "home", "gate": [-168, 868, "curb"], "office": [-168, 868, "curb", 25.0], "garage": [-2668, 1636, "curb"]},  # Vance's presale centre by the brewery in Yaletown, Dad's garage
-		"car": ["home", "gate"], "body": "van", "reward": 5000, "film": 1500.0, "limit": 1500.0,
+		"car": ["home", "gate"], "body": "truck", "reward": 5000, "film": 1500.0, "limit": 1500.0,
 		"passed": "Dad, on the phone: \"Deposits from four hundred condos. For an app that copies apps.\"",
 		"fail": ["CANUCKED", "BOOKED"],
 		"steps": [
-			{"type": "steal", "this": true, "text": "Get in the van (E)"},
+			{"type": "steal", "this": true, "text": "Get in the truck (E)"},
 			{"type": "drive_to", "at": "gate", "r": 16.0, "slow": 4.0, "text": "Drive to Vance's presale centre"},
 			{"type": "walk_to", "at": "gate", "r": 3.0, "text": "Walk up to the parkade gate"},
 			{"type": "hold", "at": "gate", "r": 5.0, "s": 10.0, "door": true, "text": "Clone the gate remote. Look like you belong", "call": ["MOM", "Ben, you sound like you're standing in a parkade. Call me back."], "say": ["BEN", "\"Every gate in this city opens on the same four chips.\""]},
@@ -1477,32 +1505,32 @@ const MISSIONS := {
 	"smart_garage": {
 		"giver": "DAD", "hero": "Ben", "title": "SMART GARAGE", "sub": "A Gastown startup's AI garage door app bricked forty doors in Yaletown. Their master remote is in their office.",
 		"places": {"home": "home", "office": [1046, -33, "curb"]},  # Maple Tree Square, Gastown
-		"car": ["home", "office"], "body": "van", "reward": 700, "film": 600.0, "limit": 1200.0,
+		"car": ["home", "office"], "body": "truck", "reward": 700, "film": 600.0, "limit": 1200.0,
 		"passed": "Dad: \"Forty doors. Forty service calls. Tell them we take cash.\"",
 		"fail": ["CANUCKED", "BOOKED"],
 		"steps": [
-			{"type": "steal", "this": true, "text": "Get in the van (E)"},
+			{"type": "steal", "this": true, "text": "Get in the truck (E)"},
 			{"type": "drive_to", "at": "office", "r": 18.0, "slow": 4.0, "time": 300.0, "text": "Drive to the startup in Gastown", "call": ["MOM", "Ben, wear a hat. It's Gastown. Someone will try to sell you a scarf."]},
 			{"type": "kill", "at": "office", "n": 1, "text": "Their head of security wants a word (red tag)", "say": ["DOORLY.AI", "\"Our doors use machine learning.\" They learned to stay shut."]},
 			{"type": "pickup", "at": "office", "color": "#5fd35a", "text": "Grab the master remote"},
 			{"type": "hold", "at": "office", "r": 6.0, "s": 6.0, "text": "Factory reset. Hold the button for six seconds", "say": ["THE REMOTE", "It's always six seconds."]},
-			{"type": "steal", "this": true, "text": "Back in the van (E)"},
+			{"type": "steal", "this": true, "text": "Back in the truck (E)"},
 			{"type": "drive_to", "at": "home", "r": 14.0, "slow": 4.0, "text": "Back to Yaletown. Forty doors to fix"},
 		],
 	},
 	"door_hangers": {
 		"giver": "DAD", "hero": "Ben", "title": "DOOR HANGERS", "sub": "Someone's hanging flyers on my customers' doors on Harwood. My logo, a QR code, and it's not my number.",
 		"places": {"home": "home", "harwood": [-959, 579, "curb"]},  # Harwood Street in the West End, a block off Burrard
-		"car": ["home", "harwood"], "body": "van", "reward": 500, "film": 600.0, "limit": 1200.0,
+		"car": ["home", "harwood"], "body": "truck", "reward": 500, "film": 600.0, "limit": 1200.0,
 		"passed": "Dad: \"Scan to book. Book what? A guy in a vest?\"",
 		"fail": ["CANUCKED", "BOOKED"],
 		"steps": [
-			{"type": "steal", "this": true, "text": "Get in the van (E)"},
+			{"type": "steal", "this": true, "text": "Get in the truck (E)"},
 			{"type": "drive_to", "at": "harwood", "r": 18.0, "slow": 4.0, "text": "Drive to Harwood Street in the West End", "call": ["MOM", "Ben, there's no parking in the West End. Put the flashers on like your father."]},
-			{"type": "walk_to", "at": "harwood", "r": 4.0, "text": "Find the guy with the flyers", "say": ["HARWOOD STREET", "A vest, a lanyard and a stack of door hangers. He sees the van."]},
+			{"type": "walk_to", "at": "harwood", "r": 4.0, "text": "Find the guy with the flyers", "say": ["HARWOOD STREET", "A vest, a lanyard and a stack of door hangers. He sees the truck."]},
 			{"type": "foot_chase", "at": "harwood", "late": "He got away with the list", "text": "Catch the flyer guy (or drop him)"},
 			{"type": "pickup", "at": "drop", "color": "#f2c14e", "text": "Grab his clipboard", "say": ["GOT HIM", "\"It's a growth hack, bro. Door to door is so back.\""]},
-			{"type": "steal", "this": true, "text": "Back in the van (E)", "say": ["THE CLIPBOARD", "Every one of Dad's customers on Harwood. \"FastFollow Doors, beta.\""]},
+			{"type": "steal", "this": true, "text": "Back in the truck (E)", "say": ["THE CLIPBOARD", "Every one of Dad's customers on Harwood. \"FastFollow Doors, beta.\""]},
 			{"type": "drive_to", "at": "home", "r": 14.0, "slow": 4.0, "text": "Get the list home to Yaletown"},
 		],
 	},
@@ -1707,7 +1735,7 @@ func _complete(st: Dictionary) -> void:
 			if st.get("alight", false): _friend(mission.at[st.at]); mission.friend_dir = street_dir(mission.at[st.at]); _friend_play("Casual_Walk"); main.mark("alight")
 		"pickup":
 			if mission.has("prop"): mission.prop.queue_free(); mission.erase("prop")
-		"ride": mission.erase("ride"); mission.erase("thieves"); car_v = 0.0  # there: the van stops and you can get out
+		"ride": mission.erase("ride"); mission.erase("thieves"); car_v = 0.0  # there: the truck stops and you can get out
 		"foot_chase":  # caught (or down): he drops it where he stands; caught, he puts his hands up, then walks off
 			var r: Dictionary = mission.runner; var rn: Node3D = r.node
 			mission.at["drop"] = _clear_of_cars(Vector2(rn.global_position.x, rn.global_position.z))
@@ -1794,7 +1822,7 @@ func _mission(dt: float) -> void:
 		if j < steps.size() and steps[j].type == "kill" and not mission.has("thieves") and pos.distance_to(mission.at.get(steps[j].at, Vector2.INF)) < 30.0: _spawn_targets(steps[j])
 	var mcar = mission.get("car")
 	if mcar != null and is_instance_valid(mcar) and D.wrecked(mcar) and steps.slice(mission.step).any(func(s): return s.get("this", false)):
-		_fail("The %s's totalled" % ("van" if mission.def.get("body", "") == "van" else "car")); return
+		_fail("The %s's totalled" % ("truck" if mission.def.get("body", "") == "truck" else "car")); return
 	if mission.left >= 0.0:
 		mission.left -= dt
 		if mission.left <= 0.0: _fail(st.get("late", "Out of time")); return

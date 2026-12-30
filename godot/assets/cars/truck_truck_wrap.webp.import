@@ -2,25 +2,26 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://b55mr3qbbyncb"
-path="res://.godot/imported/van_0.jpg-947c23291d649c7e2e8b6cc0e7a401be.ctex"
+uid="uid://bc523meiwlnj6"
+path="res://.godot/imported/truck_truck_wrap.webp-34b5625777c14c3e282c11cd70ffdc66.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "6a13c29457d46c86bf5e6586818fdd82"
+"md5": "73c54c36c7f4d3859a9e4d545a1ff156"
 }
 
 [deps]
 
-source_file="res://assets/cars/van_0.jpg"
-dest_files=["res://.godot/imported/van_0.jpg-947c23291d649c7e2e8b6cc0e7a401be.ctex"]
+source_file="res://assets/cars/truck_truck_wrap.webp"
+dest_files=["res://.godot/imported/truck_truck_wrap.webp-34b5625777c14c3e282c11cd70ffdc66.ctex"]
 
 [params]
 
-compress/mode=1
+compress/mode=0
 compress/high_quality=false
-compress/lossy_quality=0.8
+compress/high_quality_mode=0
+compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
@@ -28,6 +29,8 @@ compress/normal_map=0
 compress/channel_pack=0
 mipmaps/generate=true
 mipmaps/limit=-1
+mipmaps/preserve_alpha_test_coverage=false
+mipmaps/alpha_test_threshold=0.5
 roughness/mode=0
 roughness/src_normal=""
 process/channel_remap/red=0

@@ -284,7 +284,7 @@ func _roads(roads: Array) -> void:
 							if sw > hw: _bend(a, n0, nrm, hw, sw, dist, Y_WALK + 0.006 * h, 2.0, hw)
 				for c in _cells(a, b):
 					if not _drive.has(c): _drive[c] = []
-					_drive[c].append([a, b, sw])
+					_drive[c].append([a, b, sw, hw])
 				if fwy and not bridge and kind == "motorway":  # jersey barriers both sides, broken where ramps meet
 					for s2: float in [1.0, -1.0]: _barrier(deck, a, b, dir, nrm * s2, hw + 0.9, len, junc)
 					var t := 80.0 * ceilf(fwy_run / 80.0)
@@ -1122,6 +1122,25 @@ func road_dist(p: Vector2, cap := 50.0) -> float:
 			for s in _drive.get(c + Vector2i(ox, oz), []):
 				bd = minf(bd, p.distance_to(Geometry2D.get_closest_point_to_segment(p, s[0], s[1])))
 	return bd
+
+## Half the asphalt's width on the road nearest p (4 m when there's none close).
+func half_width(p: Vector2) -> float:
+	var c := _key(p.x, p.y, GRID); var bd := 30.0; var hw := 4.0
+	for ox in [-1, 0, 1]:
+		for oz in [-1, 0, 1]:
+			for s in _drive.get(c + Vector2i(ox, oz), []):
+				var d := p.distance_to(Geometry2D.get_closest_point_to_segment(p, s[0], s[1]))
+				if d < bd: bd = d; hw = s[3]
+	return hw
+
+## Is p on the asphalt of any road or alley? A sidewalk spot of one street can lie in the middle of the next.
+func in_road(p: Vector2, clear := 0.4) -> bool:
+	var c := _key(p.x, p.y, GRID)
+	for ox in [-1, 0, 1]:
+		for oz in [-1, 0, 1]:
+			for s in _drive.get(c + Vector2i(ox, oz), []):
+				if p.distance_squared_to(Geometry2D.get_closest_point_to_segment(p, s[0], s[1])) < (s[3] + clear) * (s[3] + clear): return true
+	return false
 
 ## Somewhere a tree could grow: not in a building, not in water, clear of the road and its sidewalk.
 func open_land(p: Vector2, clear := 9.0) -> bool:

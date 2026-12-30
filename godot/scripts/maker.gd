@@ -128,7 +128,7 @@ func parse(text: String) -> Dictionary:
 		m = _m("at (night|noon|dusk|dawn)", line)
 		if m: def.hour = {"night": 22.0, "noon": 12.0, "dusk": 19.3, "dawn": 6.5}[m.get_string(1).to_lower()]; continue
 		if _m("in the rain", line): def.rain = true; continue
-		m = _m("(?:steal|take|get in|find) (?:a|an|any) (?:car|van|taxi|ride)", line)
+		m = _m("(?:steal|take|get in|find) (?:a|an|any) (?:car|van|truck|taxi|ride)", line)
 		if m: add.call({"type": "steal"}, line + " (E)"); continue
 		m = _m("get (\\w+) stars?", line)
 		if m: add.call({"type": "stars", "n": _num(m.get_string(1), 1, 5, 1)}, line); continue
@@ -141,9 +141,9 @@ func parse(text: String) -> Dictionary:
 			add.call(st, line); continue
 		m = _m("(?:take out|fight|shoot|drop|beat) (?:(\\w+) )?(?:guards?|goons?|guys?|vests?|thieves|thief|people) (?:at|by|near|on) (.+)", line)
 		if m: add.call({"type": "kill", "at": place.call(m.get_string(2), true, n), "n": _num(m.get_string(1), 1, 6, 1)}, line); has_drop = true; continue
-		m = _m("chase (a car|a van|someone|somebody|a thief|a runner) (?:from|at|near|on) (.+)", line)
+		m = _m("chase (a car|a van|a truck|someone|somebody|a thief|a runner) (?:from|at|near|on) (.+)", line)
 		if m:
-			if m.get_string(1).to_lower() in ["a car", "a van"]:
+			if m.get_string(1).to_lower() in ["a car", "a van", "a truck"]:
 				add.call({"type": "chase", "at": place.call(m.get_string(2), false, n)}, line + ". Wreck it (red marker)"); def.steps.append({"type": "kill", "at": "drop", "n": 1, "text": "The driver's out and shooting. Drop them"})
 			else: add.call({"type": "foot_chase", "at": place.call(m.get_string(2), true, n)}, line)
 			has_drop = true; continue

@@ -3,6 +3,12 @@
 All the releases, newest first. Every version is tagged on GitHub with builds attached.
 
 ## Unreleased
+New: Dad drives a grey pickup with a green canopy and a garage door monster on the side.
+New: trees with real leaves and bark. Trees, lamps and poles stop a car now.
+Better: Joshua's head, hair and glasses are rebuilt.
+Better: parked cars sit at the kerb, so traffic no longer jams behind them.
+Fixed: 913 trees and lamp posts that stood in the middle of the road.
+Fixed: people who bumped into you while you stood still kept shoving and jabbing. They step round you.
 New: witnesses. A crime nobody sees costs you nothing. If someone sees it, they get their phone out and call it in, and the stars land when the call ends. Run into them or point a gun at them and they drop the phone. A cruiser that sees you still needs no call, and everybody hears an explosion.
 New: HD lighting. On a strong computer the game now uses its full renderer: soft contact shadows, reflections on wet roads, sharper shadows that reach further. Settings > Graphics turns it off.
 New: the real mountains. Every ridge from Cypress to Golden Ears and Mount Baker, from real elevation data, in the right place from any town, with the ski runs lit after dark.

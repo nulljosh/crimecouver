@@ -13,7 +13,7 @@ const HEROES := {
 		"anims": {"idle": "Idle", "walk": "Casual_Walk", "run": "Run_02", "jump": "Regular_Jump", "shoot": "Walk_Forward_While_Shooting_inplace", "anims_from": "res://assets/joshua.glb", "hat": "#0d4a87", "hat_back": true, "hat_fit": Vector3(0.885, 0.9, 0.955), "hat_tilt": 0.24, "hat_ahead": -0.012, "hair_fit": 1.08}},
 	# Joshua's sister: the West End, long brown hair. Same rig again.
 	"Sarah": {"scene": "res://assets/sarah.glb", "at": Vector2(-959, 579),
-		"anims": {"idle": "Idle", "walk": "Casual_Walk", "run": "Run_02", "jump": "Regular_Jump", "shoot": "Walk_Forward_While_Shooting_inplace", "anims_from": "res://assets/joshua.glb", "arms_down": true, "arms_wide": 0.3}},
+		"anims": {"idle": "Idle", "walk": "Casual_Walk", "run": "Run_02", "jump": "Regular_Jump", "shoot": "Walk_Forward_While_Shooting_inplace", "anims_from": "res://assets/joshua.glb", "arms_down": true, "arms_wide": 0.14}},
 }
 # QA only (`--demo --as Ben`): Ben has no missions yet, so the demo drives him around on the step runner.
 var SAVE := "user://save.json"  # the current slot's file; QA runs use their own file so they never touch a real save
@@ -1163,6 +1163,11 @@ func _qa_bump(check: Callable) -> void:
 	var gap := Vector2(n.global_position.x - h.global_position.x, n.global_position.z - h.global_position.z).length()
 	check.call(A.bumps == before + 1 and p.get("bump_t", 0.0) > 0.0, "running into a walker bumps them (%d bump, stops %.1f s)" % [A.bumps - before, p.get("bump_t", 0.0)])
 	check.call(gap >= A.BUMP_R - 0.05, "you can't walk through people (%.2f m apart after the bump)" % gap)
+	# he walks into you while you stand there: he steps round, no shove, no jab (Dad got mobbed winding a spring)
+	h.velocity = Vector3.ZERO; p.bumped_at = -99.0; p.bump_t = 0.0; var stood := h.global_position; var b1: int = A.bumps
+	n.global_position = stood + fw * 0.4; p.dir = Vector2(-fw.x, -fw.z)
+	for k in 30: A._bump(p, n)
+	check.call(A.bumps == b1 and h.global_position.distance_to(stood) < 0.01 and n.global_position.distance_to(stood) > 0.4, "a walker who meets you standing still steps round you, no fight")
 	h.velocity = Vector3.ZERO; p.dead = true; n.visible = false
 
 ## The mission runner's newer steps on a throwaway mission: hold, stars, lose_stars, and a timer that runs out.
@@ -1599,6 +1604,11 @@ func _qa_jam(check: Callable) -> void:
 	for i in 720:
 		var had: int = A.peds.size() + A.cars.size(); A._populate(1.0 / 60.0)
 		var more: int = A.peds.size() + A.cars.size() - had; most = maxi(most, more); made += maxi(0, more)
+	var tight := 0; var kerbed := 0
+	for n in A.cars:
+		if is_instance_valid(n) and n.get_meta("kerb", false) and n != A.car and not n.get_meta("tow", false):
+			kerbed += 1; if A.city.road_dist(Vector2(n.global_position.x, n.global_position.z), 9.0) < 3.15: tight += 1
+	check.call(kerbed > 0 and tight <= kerbed / 5, "parked cars leave the lane free (%d parked, %d too close)" % [kerbed, tight])
 	check.call(made > 0 and most == 1, "walkers and parked cars arrive one at a time, never a batch in one frame (%d made, %d at most in a tick)" % [made, most])
 	var mm := InputEventMouseMotion.new(); mm.relative = Vector2(1, 0); mm.screen_relative = Vector2(4, 0); var y0: float = player.yaw; var pt0: float = player.pitch; var lt0: float = player.look_t; player.apply_look(mm); var dy: float = y0 - player.yaw; player.yaw = y0; player.pitch = pt0; player.look_t = lt0  # leave the camera exactly as it was: later checks aim off it
 	check.call(is_equal_approx(dy, 4.0 * 0.004 * player.sens), "mouse look reads screen pixels, so the desktop UI scale doesn't slow the camera (%.4f rad for 4 px)" % dy)
@@ -1606,9 +1616,9 @@ func _qa_jam(check: Callable) -> void:
 
 func _qa_traffic(check: Callable) -> void:
 	var A: Node3D = action; var T: Node3D = A.traffic; T.clear()
-	for k in ["taxi", "van"]:  # the Meshy bodies load and fit the street: right length, wheels on the ground
-		var body: Node3D = A.car_body(k); var fit: Array = A._fits.get(k, [0.0, Vector3.ZERO]); var want: float = A.BODIES[k][1]
-		check.call(body.scene_file_path.ends_with(k + ".glb") and float(fit[0]) > 0.0 and absf(float(fit[0]) * 1.9 - want) < 0.6, "%s body loads at %.1f m" % [k, float(fit[0]) * 1.9])
+	for k in ["taxi", "van", "truck"]:  # the made bodies load and fit the street: right length, wheels on the ground
+		var body: Node3D = A.car_body(k); var box: AABB = A.car_box(body); var want: float = A.BODIES[k][1]; var long := maxf(box.size.x, box.size.z) * body.scale.x
+		check.call(body.scene_file_path.ends_with(k + ".glb") and absf(long - want) < 0.1 and absf(box.position.y * body.scale.y + body.position.y) < 0.05, "%s body loads at %.1f m, wheels on the ground" % [k, long])
 		body.free()
 	T.populate(A.here(), 10)
 	var n: int = T.cars.size()
@@ -1742,6 +1752,22 @@ func _qa_shore(check: Callable) -> void:
 		var at := Vector2(c.global_position.x, c.global_position.z)
 		gone = maxf(gone, at.distance_to(from))
 		if city.open_water(at): swam = true
+	var astray := 0; var np := 0
+	for v: Array in props.posts.values():
+		for q: Vector2 in v:
+			np += 1
+			if np % 7 == 0 and city.in_road(q, 0.0): astray += 1
+	check.call(np > 500 and astray == 0, "no tree or pole stands in a road (%d checked, %d astray)" % [np / 7, astray])
+	var tree := Vector2.INF
+	for q: Vector2 in props.posts.values().reduce(func(acc: Array, v: Array) -> Array: return acc if acc.size() > 400 else acc + v, []):
+		if tree == Vector2.INF and range(-8, 3).all(func(k: int) -> bool: return not city.blocked(q + Vector2(0, k * 1.5)) and not city.wet(q + Vector2(0, k * 1.5)) and props.posts_near(q + Vector2(0, k * 1.5)).all(func(o: Vector2) -> bool: return o == q or absf(o.x - q.x) > 2.5) and A.cars.all(func(n) -> bool: return not is_instance_valid(n) or n == c or Vector2(n.global_position.x, n.global_position.z).distance_to(q + Vector2(0, k * 1.5)) > 7.0)): tree = q
+	if tree != Vector2.INF:  # drive straight at one from 10 m north of it (heading PI faces +z)
+		c.global_position = Vector3(tree.x, 0, tree.y - 10.0); A.car_h = PI; A.car_v = 12.0; c.set_meta("wheel", 0.0)
+		for i in 60: A._drive(1.0 / 60.0)
+		check.call(c.global_position.z < tree.y - 2.0, "a tree stops a car (%.1f m short)" % (tree.y - c.global_position.z))
+	else: check.call(false, "a tree to drive into")
+	c.set_meta("wheel", 0.0); A.car_v = 15.0; A.auto.steer = 1.0; var h0: float = A.car_h; A._drive(1.0 / 60.0)
+	check.call(absf(angle_difference(h0, A.car_h)) * 60.0 < 0.2 * A.turn_rate(15.0), "the wheel turns, it doesn't snap")
 	A.auto.erase("throttle"); A.auto.erase("steer")
 	check.call(not swam and gone > 1.0 and gone < 20.0, "the shore stops a car: no driving on water (%.1f m, then the edge)" % gone)
 	if A.car: A.use(true)
@@ -2121,7 +2147,10 @@ func _qa_life(check: Callable) -> void:
 	var at := Vector2.INF; var by := Vector2.INF  # a street spot with room for a witness 12 m off in plain view
 	for q: Vector2 in city.road_points_near(A.here(), 250.0):
 		var d: Vector2 = A.street_dir(q)
-		if not city.blocked(q) and not city.blocked(q + d * 12.0) and A.sees(Vector3(q.x, 0, q.y), Vector3(q.x + d.x * 12.0, 0, q.y + d.y * 12.0)): at = q; by = q + d * 12.0; break
+		if not city.blocked(q) and not city.blocked(q + d * 12.0) and A.sees(Vector3(q.x, 0, q.y), Vector3(q.x + d.x * 12.0, 0, q.y + d.y * 12.0)):
+			player.global_position = Vector3(q.x, home.y, q.y)
+			if L._spot().is_empty(): continue  # and room for a street scene in sight
+			at = q; by = q + d * 12.0; break
 	player.global_position = Vector3(at.x, home.y, at.y); var here3: Vector3 = player.global_position
 	L.seen(1, here3); for k in 80: L._call_tick(0.1)
 	check.call(A.wanted == 0 and L.calling.is_empty(), "a crime nobody sees costs no stars")
@@ -2574,7 +2603,7 @@ func _corner_cap(line: PackedVector2Array) -> float:
 		var a := line[i] - line[i - 1]; var b := line[i + 3] - line[i]
 		if a.length() < 0.5 or b.length() < 0.5: break  # the line ends here
 		var turn := absf(a.angle_to(b))
-		if turn > 0.3: cap = minf(cap, _stop_from(4.0 * (i - 1), 3.0, clampf(10.0 / turn, 6.0, 26.0)))
+		if turn > 0.3: cap = minf(cap, _stop_from(4.0 * (i - 1), 3.0, clampf(8.0 / turn, 6.0, 26.0)))
 	return cap
 
 ## Everything the bot must not hit: cars in its lane, cars about to cross its path, walkers in or stepping into the
@@ -2584,14 +2613,16 @@ func _hazard_cap(me: Vector2, chase: bool) -> Dictionary:
 	var A: Node3D = action; var v := absf(A.car_v)
 	var fwd := Vector2(-sin(A.car_h), -cos(A.car_h)); var right := Vector2(-fwd.y, fwd.x)
 	var look := 14.0 + v * v / (2.0 * AP_DECEL) + v * 0.6
-	var cap := INF; var dodge := 0.0
+	var cap := INF; var dodge := 0.0; var squeeze := 0.0
 	for c in A.traffic.cars:
 		if chase and c.get("flee", false): continue
 		var rel := Vector2(c.node.global_position.x, c.node.global_position.z) - me
 		if rel.length() > look + 25.0: continue
 		var f := rel.dot(fwd); var l := rel.dot(right); var cd: Vector2 = A.traffic._dir(c)
-		if f > 0.5 and f < look and absf(l) < 1.9: cap = minf(cap, _stop_from(f, 7.5, maxf(0.0, float(c.v) * cd.dot(fwd))))  # in my lane: fall in behind
-		elif f > 1.0 and absf(cd.dot(fwd)) < 0.75:  # crossing: closest approach in the next 3 s
+		if f > 0.5 and f < 14.0 and l < -0.9 and l > -2.4 and cd.dot(fwd) < -0.7:  # nose to nose with someone in his own lane: ease right and slip by, or you both wait for ever
+			cap = minf(cap, 4.0); squeeze = maxf(squeeze, (2.6 + l) * clampf(10.0 / maxf(f - 3.0, 4.0), 1.0, 2.5))
+		elif f > 0.5 and f < look and absf(l) < 1.9: cap = minf(cap, _stop_from(f, 7.5, maxf(0.0, float(c.v) * cd.dot(fwd))))  # in my lane: fall in behind
+		elif f > 1.0 and (get_meta("go_t", 0.0) <= 0.0 or f < 5.0) and absf(cd.dot(fwd)) < 0.75:  # crossing: closest approach in the next 3 s
 			var dv: Vector2 = cd * float(c.v) - fwd * A.car_v; var dd := dv.length_squared()
 			if dd > 1.0:
 				var tc := clampf(-rel.dot(dv) / dd, 0.0, 3.0)
@@ -2606,13 +2637,13 @@ func _hazard_cap(me: Vector2, chase: bool) -> Dictionary:
 		if f < 0.5 or f > look: continue
 		var e: Vector3 = A.D.half(n); var nf := Vector2(-sin(n.rotation.y), -cos(n.rotation.y))
 		var ext := absf(nf.dot(right)) * e.z + absf(nf.orthogonal().dot(right)) * e.x  # its half-width across my path, however it's parked
-		var room := 1.05 + ext - absf(l) + 0.2  # overlap with my car (1.05 m half-width), plus a little air
-		if room <= 0.0: continue  # it's beside the lane, not in it
+		var room := 1.05 + ext - absf(l) + 0.45  # overlap with my car (1.05 m half-width), plus some air
+		if room <= 0.15: continue  # it's beside the lane, not in it
 		var side := -signf(l) if absf(l) > 0.4 else -1.0  # away from it; round the left of anything dead ahead
 		if f < 25.0 and not oncoming and (side < 0.0 or room < 1.0) and room < 2.8:  # pass it (never more than 1 m toward the kerb)
-			var d := side * room
+			var d := side * room * clampf(10.0 / maxf(f - 3.0, 4.0), 1.0, 2.5)  # the aim point is further off than a close car: swing wider
 			if absf(d) > absf(dodge): dodge = d
-			cap = minf(cap, maxf(6.0, _stop_from(f, 7.0)))
+			cap = minf(cap, maxf(6.0 if room < 0.5 else 3.0, _stop_from(f, 7.0)))
 		else: cap = minf(cap, _stop_from(f, 7.0))  # far yet, no room, or traffic coming: wait behind it
 	for p in A.peds:
 		if p.dead: continue
@@ -2621,14 +2652,15 @@ func _hazard_cap(me: Vector2, chase: bool) -> Dictionary:
 		var l := rel.dot(right); var walk: Vector2 = p.dir * float(p.speed)
 		if f > 2.0 and f < 4.5 and absf(l) < 1.7: cap = 0.0; continue  # right at the front bumper: stop dead
 		var l2 := l + walk.dot(right) * minf(maxf(f, 0.0) / maxf(v, 3.0), 2.5)  # where it'll be when the car gets there
-		if f > 0.0 and (absf(l) < 2.0 or absf(l2) < 2.0 or signf(l) != signf(l2)): cap = minf(cap, _stop_from(f, 5.0))
+		if f > 0.0 and (absf(l) < 1.7 or (get_meta("go_t", 0.0) <= 0.0 and (absf(l) < 2.0 or absf(l2) < 2.0 or signf(l) != signf(l2)))): cap = minf(cap, _stop_from(f, 5.0))
 	var s := 3.0; var reach := minf(look, 5.0 + v * 1.2)
 	while s < reach:
 		if city.blocked(me + fwd * s): cap = minf(cap, _stop_from(s, 3.2)); break
+		if s < 5.0 + v * 0.5 and props.posts_near(me + fwd * s).any(func(q: Vector2) -> bool: return q.distance_to(me + fwd * s) < 1.15): cap = minf(cap, maxf(5.0, _stop_from(s, 3.2)))  # a tree: slow down and steer round
 		s += 2.0
 	if dodge != 0.0 and not get_meta("dodging", false): bench_add("dodge")
 	set_meta("dodging", dodge != 0.0)
-	return {"cap": cap, "dodge": right * dodge}
+	return {"cap": cap, "dodge": right * (dodge if dodge != 0.0 else squeeze)}
 
 ## Metres of clear road behind the car (walkers and cars), for backing out.
 func _behind_clear() -> float:
@@ -2705,7 +2737,7 @@ func _demo(dt: float) -> void:
 				me0 += d0.orthogonal() * 4.5  # from the shoulder light into the slow lane
 				player.global_position = Vector3(me0.x, 0.3, me0.y)
 				check.call(bd < 3000.0, "the highway reel starts on Highway 1 (%.0f m from the mark)" % bd)
-			var c0: Node3D = action.add_car(me0, d0)
+			var ii := OS.get_cmdline_user_args().find("--in"); var c0: Node3D = action.add_car(me0, d0, OS.get_cmdline_user_args()[ii + 1] if ii >= 0 else "sedan")  # --in truck: Dad's
 			c0.global_position = Vector3(me0.x, 0, me0.y); c0.rotation.y = atan2(-d0.x, -d0.y); action.drive_now(c0, 0.0)
 			print("demo drive from ", area); return
 		if not "--crash" in OS.get_cmdline_user_args(): action.D.own_scale = 0.0  # mission flow only: the damage model has its own checks
@@ -2758,6 +2790,12 @@ func _demo(dt: float) -> void:
 	var steer_to := func(to: Vector2, left: float, cap: float):  # drive at `to`, `left` metres from the end: brake early, slow for turns, back out if the bumper is on a wall
 		var c: Vector3 = A.car.global_position; var d := to - Vector2(c.x, c.z); var off := angle_difference(A.car_h, atan2(-d.x, -d.y))
 		set_meta("hold_t", get_meta("hold_t", 0.0) + dt if get_meta("hold", false) and absf(A.car_v) < 0.4 else 0.0)  # waiting on someone ahead: fine for a while, not for ever
+		set_meta("go_t", 4.0 if get_meta("hold_t") > 1.5 else maxf(0.0, get_meta("go_t", 0.0) - dt))  # nobody lets you in: edge out, and they stop for you
+		if get_meta("hold_t") > 0.7:  # people standing at a stopped car's bumper walk on to the nearer side
+			var fw := Vector2(-sin(A.car_h), -cos(A.car_h)); var rt := Vector2(-fw.y, fw.x)
+			for p in A.peds:
+				var rel := Vector2(p.node.global_position.x - c.x, p.node.global_position.z - c.z)
+				if not p.dead and rel.dot(fw) > 0.0 and rel.dot(fw) < 7.0 and absf(rel.dot(rt)) < 2.2: p.dir = rt * (1.0 if rel.dot(rt) >= 0.0 else -1.0)
 		if absf(A.car_v) < 0.4 and get_meta("stuck", 0.0) <= 0.0 and (not get_meta("hold", false) or get_meta("hold_t", 0.0) > 6.0): set_meta("still", get_meta("still", 0.0) + dt)
 		else: set_meta("still", 0.0)
 		if get_meta("still", 0.0) > 0.8: set_meta("stuck", 1.6); set_meta("still", 0.0)
@@ -2766,9 +2804,12 @@ func _demo(dt: float) -> void:
 			A.auto.throttle = 0.0 if _behind_clear() < 4.0 or A.car_v < -2.5 else -0.6; return  # back out at walking pace, never into someone
 		var want := minf(cap, left * 0.45)
 		if absf(off) > 0.5: want = minf(want, 6.0)
-		A.auto.steer = clampf(off * 2.5, -1.0, 1.0)
-		var err: float = want - A.car_v  # on the gas below the target, brake well above it, coast in between: no see-saw
-		A.auto.throttle = 0.0 if left < 9.0 else (1.0 if err > 0.6 else (-1.0 if err < -1.5 else 0.0))
+		if absf(off) > 1.0 and d.length() < 7.0 and A.car_v < 6.5 and get_meta("stuck", 0.0) <= 0.0: set_meta("stuck", 1.2)  # inside the turning circle: back up and swing in, don't orbit it
+		want = minf(want, move_toward(get_meta("want", 0.0), 99.0, 5.0 * dt)); set_meta("want", want)  # brake at once, pick up gently: no lurching when the way ahead opens and shuts
+		# pure pursuit: turn the wheel just enough for the arc through the aim point, and hold the speed instead of hunting round it
+		var arc: float = 2.0 * sin(off) / clampf(d.length(), 4.0, 9.0 + absf(A.car_v) * 0.6) * maxf(A.car_v, 1.0) / maxf(A.turn_rate(maxf(A.car_v, 1.0)), 0.05)
+		A.auto.steer = clampf(arc, -1.0, 1.0) if absf(off) < 1.4 else signf(off)
+		A.auto.throttle = 0.0 if left < 9.0 else (-1.0 if want < 1.0 and A.car_v > 1.5 else clampf(want / A.car_top, 0.0, 1.0))
 		if want > 19.0: Input.action_press("run")
 		else: Input.action_release("run")
 	var follow := func(to: Vector2):  # pure pursuit on the GPS road route: aim 9 m down the line, slow before corners
@@ -2789,16 +2830,28 @@ func _demo(dt: float) -> void:
 					if seg >= need: return p + (path[j] - p).normalized() * need
 					need -= seg; p = path[j]; j += 1
 				return path[path.size() - 1]
-			aim = along.call(pr, k + 1, 9.0)
-			var sd: Vector2 = (along.call(pr, k + 1, 10.0) - along.call(pr, k + 1, 8.0)).normalized()
+			var far: float = maxf(9.0, 4.0 + absf(A.car_v) * 0.6)  # look further ahead the faster it goes
+			aim = along.call(pr, k + 1, far)
+			var sd: Vector2 = (along.call(pr, k + 1, far + 1.0) - along.call(pr, k + 1, far - 1.0)).normalized()
 			aim += Vector2(-sd.y, sd.x) * (A.traffic.LANE - 0.15)  # the traffic lane, a hair inside it: clear of the centre line and with room past the cars parked at 3.2 m
 			var line := PackedVector2Array()
 			for i in 22: line.append(along.call(pr, k + 1, 4.0 * i))
 			cap = minf(cap, _corner_cap(line))
 			if bd > 5.0: aim = pr; cap = minf(cap, 8.0)  # off the line: get back on it first
+		elif me.distance_to(to) > 12.0 and city.road_dist(me, 12.0) < 10.0:  # the last stretch: down the lane till he's level with the marker, not over the kerb at it
+			var fw := Vector2(-sin(A.car_h), -cos(A.car_h)); var ln: Array = city.lane_near(to, fw, 14.0)
+			if not ln.is_empty():
+				var u: Vector2 = (ln[1] - ln[0]).normalized(); var tp: Vector2 = Geometry2D.get_closest_point_to_segment(to, ln[0], ln[1])
+				var mp: Vector2 = ln[0] + u * (me - ln[0]).dot(u); var run := (tp - mp).dot(u)
+				if mp.distance_to(me) < 8.0 and absf(run) > 1.0:
+					u *= signf(run); aim = mp + u * minf(absf(run) + 6.0, maxf(9.0, 4.0 + absf(A.car_v) * 0.6)) + Vector2(-u.y, u.x) * (A.traffic.LANE - 0.15)
 		# no progress for 6 s (wedged on a corner, boxed in by traffic): snap back onto the road line, like a GTA NPC driver
 		if not has_meta("prog_at") or me.distance_to(get_meta("prog_at")) > 4.0: set_meta("prog_at", me); set_meta("prog_t", 0.0)
 		set_meta("prog_t", get_meta("prog_t", 0.0) + dt * (0.4 if get_meta("hold", false) else 1.0))  # waiting for a walker or a jam is patience, not wedged
+		if get_meta("prog_t") > 2.5 and not get_meta("hold", false) and get_meta("backs", 0) < 3 and get_meta("stuck", 0.0) <= 0.0:  # wedged: back up and try again before anything drastic
+			set_meta("stuck", 1.8); set_meta("prog_t", 0.0); set_meta("backs", int(get_meta("backs", 0)) + 1)
+		if get_meta("prog_at", me) == me: set_meta("backs", 0 if get_meta("back_at", Vector2.INF).distance_to(me) > 15.0 else get_meta("backs", 0))
+		if get_meta("stuck", 0.0) > 0.0: set_meta("back_at", me)
 		if get_meta("prog_t") > 6.0 and path.size() > 1:
 			var k2 := 0; var b2 := INF
 			for i in path.size():
@@ -2824,7 +2877,7 @@ func _demo(dt: float) -> void:
 		if chase: cap = maxf(cap, 12.0)  # keep up with the runner
 		if get_meta("calm_t", 0.0) > 0.0: set_meta("calm_t", get_meta("calm_t") - dt); cap = minf(cap, 8.0)  # just snapped back: ease in
 		var safe := _hazard_cap(me, chase)  # then stop for anything in the way, the runner excepted
-		cap = minf(cap, safe.cap); aim += safe.dodge; set_meta("hold", cap < 1.5)
+		cap = minf(cap, safe.cap); set_meta("dodge", (get_meta("dodge", Vector2.ZERO) as Vector2).move_toward(safe.dodge, 4.0 * dt)); aim += get_meta("dodge"); set_meta("hold", cap < 1.5)
 		steer_to.call(aim, 100.0 if A.step().get("type", "") == "chase" else me.distance_to(to), cap)  # a chase never "arrives"
 	var car_near := func() -> Node3D:  # the mission car, or the nearest car if it's far off
 		var best = m.get("car")
