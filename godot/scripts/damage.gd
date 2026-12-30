@@ -10,6 +10,7 @@ var loose: Array = []      # {node, v: Vector2, spin}
 var burning: Array = []    # car nodes on fire
 var holes: Array = []      # bullet hole quads, oldest first
 var debris: Array = []     # panels knocked off: {node, v: Vector3, spin: Vector3, floor, rest}; the last 30 stay on the road
+var chained := 0           # knocked cars that hit another car (QA)
 var panels := 0            # panels knocked off so far (QA)
 var casings := 0           # brass thrown so far (QA)
 var crash_snd: AudioStreamPlayer3D
@@ -233,6 +234,29 @@ func shove(n: Node3D, v: Vector2) -> void:
 		if l.node == n: l.v += v; l.spin += randf_range(-1.0, 1.0) * v.length() * 0.08; return
 	loose.append({"node": n, "v": v, "spin": randf_range(-1.0, 1.0) * v.length() * 0.08})
 
+const MASS := {"van": 2.1, "truck": 2.3, "cruiser": 1.9, "taxi": 1.6, "boat": 1.8}   # tonnes; a sedan is 1.5
+func mass(n: Node3D) -> float: return MASS.get(String(n.get_meta("kind", "sedan")), 1.5)
+
+## Two cars meet at a point on the road, a moving at va and b at vb. The blow goes through where they touch, so a clip on the
+## corner spins a car and a square hit shoves it. b is sent sliding; a's new velocity and spin come back for the driver.
+func collide(a: Node3D, va: Vector2, b: Node3D, vb: Vector2, at: Vector2) -> Dictionary:
+	var pa := Vector2(a.global_position.x, a.global_position.z); var pb := Vector2(b.global_position.x, b.global_position.z)
+	var f := Vector2(-sin(b.rotation.y), -cos(b.rotation.y)); var s := f.orthogonal(); var h := half(b); var r := at - pb
+	var n: Vector2 = f * signf(r.dot(f)) if absf(r.dot(f)) / h.z > absf(r.dot(s)) / h.x else s * signf(r.dot(s))   # the side of b that was hit
+	n = -n
+	if n.dot(pb - pa) < 0.0: n = (pb - pa).normalized()
+	r = Vector2(clampf(r.dot(f), -h.z, h.z), clampf(r.dot(s), -h.x, h.x)); r = f * r.x + s * r.y
+	var ra := at - pa; var ma := mass(a); var mb := mass(b); var ia := ma * 1.9; var ib := mb * 1.9   # a car's turning weight, for its length
+	var closing := (va - vb).dot(n)
+	if closing <= 0.0: return {"v": va, "spin": 0.0}
+	var j := 1.15 * closing / (1.0 / ma + 1.0 / mb + pow(ra.cross(n), 2.0) / ia + pow(r.cross(n), 2.0) / ib)
+	var t := n.orthogonal(); var rub := clampf((va - vb).dot(t) / (1.0 / ma + 1.0 / mb), -0.35 * j, 0.35 * j); var push := n * j + t * rub
+	var known = null
+	for l in loose: if l.node == b: known = l
+	if known == null: known = {"node": b, "v": vb, "spin": 0.0}; loose.append(known); b.set_meta("tow", true)
+	known.v += push / mb; known.spin = clampf(known.spin - r.cross(push) / ib, -5.0, 5.0); known.rock = clampf(j / mb * 0.016, 0.0, 0.16); known.t = 0.0
+	return {"v": va - push / ma, "spin": clampf(ra.cross(push) / ia, -2.2, 2.2)}
+
 ## A round lands: on a car (ping, sparks, 8 damage), a pedestrian (a red puff) or the world (dust and a hole).
 func impact(at: Vector3, normal: Vector3, what: String, n: Node3D = null) -> void:
 	match what:
@@ -291,8 +315,20 @@ func tick(dt: float) -> void:
 			if l.v.length() > 6.0: crunch(n.global_position + Vector3(l.v.normalized().x * 2.2, 0.8, l.v.normalized().y * 2.2), l.v.length()); hit(n, n.global_position + Vector3(0, 0.8, 0), Vector3(-l.v.x, 0, -l.v.y), l.v.length() * 2.0)
 			l.v = -l.v * 0.2; nxt = p
 		n.global_position = Vector3(nxt.x, n.global_position.y, nxt.y); n.rotation.y += l.spin * dt
-		l.v = l.v.move_toward(Vector2.ZERO, 7.5 * dt); l.spin = move_toward(l.spin, 0.0, 2.5 * dt)
-		if l.v.length() < 0.05 and absf(l.spin) < 0.05: loose.erase(l)
+		var lf := Vector2(-sin(n.rotation.y), -cos(n.rotation.y)); var on: Vector2 = lf * (l.v as Vector2).dot(lf); var off: Vector2 = l.v - on
+		l.v = on.move_toward(Vector2.ZERO, 4.5 * dt) + off.move_toward(Vector2.ZERO, 8.5 * dt); l.spin = move_toward(l.spin, 0.0, 3.2 * dt)   # tyres roll on, but grip sideways
+		if l.has("rock") and n.get_child_count() > 0 and n.get_child(0) is Node3D:   # it rocks on its springs
+			var shell: Node3D = n.get_child(0); l.t += dt
+			if not n.has_meta("level"): n.set_meta("level", shell.rotation)
+			shell.rotation = n.get_meta("level") + Vector3(0, 0, l.rock * sin(l.t * 11.0) * exp(-l.t * 3.0))
+			if l.t > 1.6: shell.rotation = n.get_meta("level"); l.erase("rock")
+		if l.v.length() > 2.5 and loose.size() < 7:   # and into the next one along
+			for c: Node3D in action.cars:
+				if c == n or c == action.car or loose.any(func(o: Dictionary) -> bool: return is_instance_valid(o.node) and o.node == c): continue
+				var cp := Vector2(c.global_position.x, c.global_position.z)
+				if cp.distance_to(nxt) > 3.4 or (cp - nxt).dot(l.v) <= 0.0: continue
+				var k := collide(n, l.v, c, Vector2.ZERO, (cp + nxt) * 0.5); crunch(Vector3((cp.x + nxt.x) * 0.5, 0.8, (cp.y + nxt.y) * 0.5), l.v.length()); hit(c, c.global_position + Vector3(0, 0.8, 0), Vector3(l.v.x, 0, l.v.y).normalized(), l.v.length()); l.v = k.v; l.spin += k.spin; chained += 1; break
+		if l.v.length() < 0.05 and absf(l.spin) < 0.05 and not l.has("rock"): loose.erase(l)
 	for b in debris:
 		if b.rest or not is_instance_valid(b.node): continue
 		var n: Node3D = b.node; var v: Vector3 = b.v; v.y -= 9.8 * dt

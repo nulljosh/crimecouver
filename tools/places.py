@@ -18,12 +18,25 @@ KIND = {"restaurant": "restaurant", "casual_eatery": "restaurant", "food_service
         "animal_or_pet_service": "vet", "flowers_and_gifts_store": "shop", "discount_store": "shop", "fashion_and_apparel_store": "clothes", "specialty_store": "shop",
         "arts_crafts_and_hobby_store": "shop", "hardware_home_and_garden_store": "shop", "vision_or_eye_care_clinic": "shop", "dental_clinic": "dentist", "laundry_service": "shop",
         "library": "library", "tutoring_service": "shop", "walk_in_clinic": "clinic", "physical_medicine_and_rehabilitation": "clinic", "specialty_school": "shop"}
-NOT = re.compile(r"\b(dr|md|m\.d|realtor|construction|contracting|enterprises|plumbing|heating|atm|abbotsford|mobile|inc|holdings|club|obedience|mccaf[eé])\b", re.I)
+NOT = re.compile(r"\b(dr|md|m\.d|realtor|construction|contracting|enterprises|plumbing|heating|atm|abbotsford|mobile|inc|holdings|club|obedience|mccaf[eé]|dds|denture|denturist|makeup|artistry|merchant|advisors?|svc|vocational|engineered|repairs?|insulation|import|at \d+.*)\b|\.com|\btest\b", re.I)
+GONE = re.compile(r"^(bombay|bed bath|addition elle|the cash store|payless|sears|zellers|target|pier 1|robins donuts|melanie lyne|rw ?(&|and) ?co)", re.I)   # chains that have closed here since the map was drawn
+FIRST = {w.strip().lower() for w in open("/usr/share/dict/propernames")}; WORDS = {w.strip() for w in open("/usr/share/dict/words") if w[0].islower()}
+
+
+def person(name):
+    """Somebody's own name, alone, after a dash or in front of their trade: real people never go on a sign in the game."""
+    for part in re.split(r"\s+[-–/]\s+", name):
+        t = part.split()
+        if len(t) == 2 and all(re.fullmatch(r"[A-Z][a-z]+", x) for x in t) and any(x.lower() in FIRST for x in t): return True
+        if len(t) > 2 and t[0].lower() in FIRST and re.fullmatch(r"[A-Z][a-z]+", t[1]) and t[1].lower() not in WORDS: return True
+    return False
+
+
 COMMON = {"the", "and", "of", "ltd", "langley", "brookswood", "store", "shop", "studio", "clinic", "centre", "center", "restaurant", "house", "pizza", "salon", "bank", "royal"}
 STEP = 6.5   # metres of wall a store gets
 
 
-def words(n): return {w for w in re.findall(r"[a-z0-9]+", n.lower().replace("'", "")) if w not in COMMON and len(w) > 2}
+def words(n): return {w for w in re.findall(r"[a-z0-9]+", n.lower().replace("'", "").replace("’", "")) if w not in COMMON and len(w) > 2}
 
 
 def same(a, b):
@@ -63,7 +76,7 @@ def slots(data):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--area", choices=AREAS, required=True); ap.add_argument("--rows", help="cache file for the Overture query (reused when present)")
+    ap.add_argument("--area", choices=AREAS, required=True); ap.add_argument("--conf", type=float, default=.75, help="how sure Overture must be; a town centre needs .9 or so, it lists every shop that ever was"); ap.add_argument("--rows", help="cache file for the Overture query (reused when present)")
     args = ap.parse_args(); (lat0, lon0), (s, w, n, e) = AREAS[args.area]
     cache = pathlib.Path(args.rows) if args.rows else None
     if cache and cache.exists(): rows = json.loads(cache.read_text())
@@ -77,14 +90,14 @@ def main():
     kx = math.cos(math.radians(lat0)) * 111320
     path = ROOT / "site/data" / f"{args.area}.json"; data = json.loads(path.read_text())
     osm = data.get("places") or [p[:4] for p in data["pois"]]  # the map's own, kept so a second run starts from the same place
-    new = []
+    osm = [p for p in osm if not GONE.search(p[3]) and not person(p[3])]; new = []
     for name, cat, conf, lat, lon, addr, status, _, when in sorted(rows, key=lambda r: -r[2]):
         kind = KIND.get(cat); when = when or ""
-        if not kind or conf < .75 or status in ("closed", "permanently_closed", "temporarily_closed") or NOT.search(name) or not addr: continue
+        if not kind or conf < args.conf or status in ("closed", "permanently_closed", "temporarily_closed") or NOT.search(name) or GONE.search(name) or person(name) or not addr: continue
         if when < ("2025-06" if conf < .99 else "2024-06"): continue
         if kind == "beauty" and re.search(r"hair|barber|cuts", name, re.I): kind = "barber"
         if kind == "shop" and re.search(r"\bfoods\b|grocer|market", name, re.I): kind = "grocery"
-        q = [round((lon - lon0) * kx, 1), round(-(lat - lat0) * 110540, 1), kind, name.strip()]
+        q = [round((lon - lon0) * kx, 1), round(-(lat - lat0) * 110540, 1), kind, re.split(r"\s+-\s+|,\s", name.strip())[0]]
         if not any(same(q, p) for p in osm + new): new.append(q)
     free = slots(data); out = []; lost = []; homes = []
     def size(i): q = data["buildings"][i]["p"]; return abs(sum(a[0] * c[1] - c[0] * a[1] for a, c in zip(q, q[1:] + q[:1]))) / 2
@@ -104,4 +117,5 @@ def main():
     for p in out: print(p[2], "|", p[3], "|", p[0], p[1])
 
 
+assert all(map(person, ["Maureen Perry", "Clinic - Maureen Perry", "Rhianna Michael - Terra Casa", "Richard Vega Tattoo Studio"])) and not any(map(person, ["Jim's Pizzeria", "Red Swan Pizza", "Langley Barber Shop"]))
 if __name__ == "__main__": main()

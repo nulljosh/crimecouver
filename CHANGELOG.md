@@ -10,6 +10,12 @@ New: parking lots have painted stalls with cars parked in them, in every town.
 New: the False Creek boat has a real hull, a windscreen and seats. It was a box.
 Fixed: trees grew out of the bridges.
 New: the app icon.
+New: the sun flares in the lens when you look toward it, and a low sun hangs in the air.
+New: crashes have weight. Clip a corner and the car spins, a van shrugs off more than a sedan, and one car can knock into the next.
+New: real shops in twelve more towns, from Surrey to Chilliwack. The big burger and coffee places have tall signs by the road.
+Better: Sarah's head is the right size for her body.
+Better: tree trunks are brown at sunrise, not yellow, and suburban trees keep their branches off the road.
+Fixed: shops and offices in the suburbs with no known height stood six storeys tall.
 Better: Joshua has a new model that matches Dad and Ben. Sarah has a neck.
 Fixed: the menu and loading pictures were stretched, so everyone looked too tall and thin.
 Better: parked cars sit at the kerb, so traffic no longer jams behind them.

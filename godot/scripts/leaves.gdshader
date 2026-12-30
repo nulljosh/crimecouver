@@ -33,8 +33,8 @@ void fragment() {
 	else {
 		float l = dot(c, vec3(0.3, 0.6, 0.1));
 		vec3 hue = kind.y < 0.25 ? vec3(0.62, 0.72, 0.85) : (kind.y < 0.5 ? vec3(0.78, 0.74, 0.70) : (kind.y < 0.75 ? vec3(0.86, 0.72, 0.62) : (kind.y < 0.9 ? vec3(0.68, 0.76, 0.66) : (fract(kind.x * 9.0) < 0.5 ? vec3(1.0, 0.26, 0.55) : vec3(1.9, 0.62, 0.25)))));
-		c = kind.x > 0.85 ? mix(vec3(0.62, 0.24, 0.36), vec3(1.0, 0.72, 0.80), smoothstep(0.02, 0.42, l)) * 0.85 : c * hue;
-		c = mix(vec3(dot(c, vec3(0.3, 0.6, 0.1))), c, kind.x > 0.85 ? 1.0 : 0.74) * own * (kind.x > 0.85 ? 1.0 : 0.80);  // the leaves were shot on a light table: greener and brighter than on a street
+		c = kind.x > 0.94 ? mix(vec3(0.42, 0.24, 0.30), vec3(0.82, 0.68, 0.72), smoothstep(0.02, 0.42, l)) * 0.75 : c * hue;
+		c = mix(vec3(dot(c, vec3(0.3, 0.6, 0.1))), c, kind.x > 0.94 ? 1.0 : 0.74) * own * (kind.x > 0.94 ? 1.0 : 0.80);  // the leaves were shot on a light table: greener and brighter than on a street
 	}
 	c *= mix(0.30, 1.0, UV2.x);
 	c = toned(c); ALBEDO = c;

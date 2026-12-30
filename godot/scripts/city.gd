@@ -836,8 +836,9 @@ func _buildings(list: Array) -> void:
 		var poly := _poly(b.p)
 		if poly.size() < 3: continue
 		var h: float = max(float(b.get("h", 9.0)), 3.0)
-		if brookswood and h == 9.0 and not b.has("k"): h = 5.0  # nobody measured it: Brookswood is one and two storeys
 		var seed: float = b.rs if b.has("rs") else rng.randf()  # (a browser builds the streets round you first: tools/web_maps.gd writes down each building's draw, so it looks the same in both)
+		if suburb and h == 9.0 and not b.has("k"): h = 5.0 if brookswood or seed < 0.55 else 6.4  # nobody measured it, and out here that means one or two storeys
+		if suburb and h == 18.0 and b.get("k", "") in ["commercial", "office", "apartments"]: h = 10.0 if b.k == "apartments" else 6.0  # 18 m is tools/osm.py's guess for downtown: it put a seven-storey block by the Brookswood Starbucks
 		var pick: int = int(b.rp) if b.has("rp") else rng.randi()
 		if String(b.get("n", "")) in HALLS: _hall(poly, h, String(b.n)); continue  # walk-in landmarks get a hollow hall instead of a block
 		var area := 0.0
@@ -945,7 +946,7 @@ func _raise(k: Vector2i) -> void:
 	var drives := []; var green := []
 	for b in _blds[k]:
 		var poly: PackedVector2Array = b[0]; var area: float = b[1]; var h: float = b[2]; var seed: float = b[3]; var pick: int = b[4]; var rf: Array = b[5]
-		var col: Color = (TOWER[pick % TOWER.size()] if h > 40.0 else (HOUSE[pick % HOUSE.size()] if h < 12.0 else PALETTE[pick % PALETTE.size()]))
+		var col: Color = (TOWER[pick % TOWER.size()] if h > 40.0 else ((HOUSE[pick % HOUSE.size()] as Color).lightened(0.16 if suburb else 0.0) if h < 12.0 else PALETTE[pick % PALETTE.size()]))
 		var n0 := verts.size(); var fr := _front(poly, area) if suburb and not rf.is_empty() else []
 		if not rf.is_empty(): col.a = 0.5  # a home (building.gdshader)
 		elif b.size() > 6 and b[6]: col.a = 0.85  # real stores

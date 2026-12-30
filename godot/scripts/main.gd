@@ -109,7 +109,7 @@ func _ready() -> void:
 	city.build(map_data)
 	if "--tour" in OS.get_cmdline_user_args(): set_meta("roads", map_data.get("roads", []))  # the tour looks for a freeway
 	print("city built in ", Time.get_ticks_msec() - t0, " ms")
-	props = preload("res://scripts/props.gd").new(); add_child(props); props.build(city); props.pois = map_data.get("pois", []); props.towers = city.named
+	props = preload("res://scripts/props.gd").new(); add_child(props); props.build(city); props.pois = map_data.get("pois", []); props.landmarks_signs(props.pois); props.towers = city.named
 	props.highway(city, _towns(), float(areas.get(area, {}).get("scale", 1.0)) if areas.has(area) else 1.0)
 	action = preload("res://scripts/action.gd").new(); action.main = self; action.city = city; add_child(action)
 	print("boot action ", Time.get_ticks_msec() - t0, " ms")
@@ -146,7 +146,7 @@ func _sky() -> void:
 	env.adjustment_enabled = true
 	# Contrast takes a fixed bite out of the darks. The browser's shade is dim already, and the full amount turned it pure black.
 	env.adjustment_contrast = 1.04 if RenderingServer.get_current_rendering_method() == "gl_compatibility" else 1.12; env.adjustment_saturation = 1.12
-	env.glow_enabled = true; env.glow_hdr_threshold = 0.9; env.glow_intensity = 0.35; env.glow_bloom = 0.0; env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
+	env.glow_enabled = true; env.glow_hdr_threshold = 0.9; env.glow_intensity = 0.55; env.glow_bloom = 0.0; env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
 	# Neutral fill so shaded streets read as daylight, not blue murk; the sky still tints it a little.
 	env.ambient_light_color = Color("#c9ccd0"); env.ambient_light_sky_contribution = 0.45; env.ambient_light_energy = 1.1
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
@@ -172,6 +172,27 @@ func _full_look() -> void:
 ## Haze: the streets stay clear and only the far end of the view fades, fully gone where the city stops being drawn. Rain pulls it in.
 func _haze(far := 1.0) -> void:
 	env.fog_depth_begin = view_now * 0.1 * (1.0 - rain); env.fog_depth_end = view_now * far * (1.0 - 0.6 * rain)
+
+## Sun flare and vignette, under the HUD. Buildings and hills hide the sun; rain and night put it out.
+var flare: ColorRect
+var flare_now := 0.0
+func _flare(dt: float) -> void:
+	var cam := get_viewport().get_camera_3d()
+	if cam == null: return
+	if flare == null:
+		var cl := CanvasLayer.new(); cl.layer = -9; add_child(cl)   # over the sharpening pass, under the HUD
+		flare = ColorRect.new(); flare.set_anchors_preset(Control.PRESET_FULL_RECT); flare.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var fm := ShaderMaterial.new(); fm.shader = load("res://scripts/flare.gdshader"); flare.material = fm; cl.add_child(flare)
+	var far := cam.global_position + sun.global_transform.basis.z * 900.0; var size := get_viewport().get_visible_rect().size
+	var want := 0.0; var uv := Vector2(0.5, 0.5)
+	if not cam.is_position_behind(far) and night < 0.5:
+		uv = cam.unproject_position(far) / size
+		var edge := maxf(absf(uv.x - 0.5), absf(uv.y - 0.5))
+		want = clampf((0.85 - edge) / 0.35, 0.0, 1.0) * (1.0 - rain)
+		if want > 0.0 and not get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(cam.global_position, far)).is_empty(): want = 0.0   # ponytail: trees have no collision, so they don't hide it
+	flare_now = move_toward(flare_now, want, dt * 5.0)
+	var m: ShaderMaterial = flare.material; var c: Color = sun.light_color
+	m.set_shader_parameter("sun", uv); m.set_shader_parameter("power", flare_now); m.set_shader_parameter("aspect", size.x / maxf(size.y, 1.0)); m.set_shader_parameter("tint", Vector3(c.r, c.g, c.b))
 
 ## The mountains take the same sun, sky and weather as the street.
 func _far_light() -> void:
@@ -290,7 +311,7 @@ func _daylight(h: float) -> void:
 	m.set_shader_parameter("cover", lerpf(0.55, 0.98, rain))
 	RenderingServer.global_shader_parameter_set("night", night); RenderingServer.global_shader_parameter_set("wet", rain)
 	if props: props.set_night(maxf(night, rain * 0.35))  # lamps come on early under a dark sky
-	if env.volumetric_fog_enabled: env.volumetric_fog_density = 0.0035 * night + 0.006 * rain  # beams and glow hang in damp air, not at noon
+	if env.volumetric_fog_enabled: env.volumetric_fog_density = 0.0035 * night + 0.006 * rain + 0.004 * clampf(1.0 - absf(sun.rotation_degrees.x + 16.0) / 14.0, 0.0, 1.0)  # beams hang in damp air and in a low sun, not at noon
 	_far_light()
 
 ## The opening and title sit in a pink Vancouver dusk; the game itself follows the clock.
@@ -746,6 +767,7 @@ func _process(dt: float) -> void:
 	if action: RenderingServer.global_shader_parameter_set("sig_clock", action.clock)  # signal lamps follow the cycle traffic obeys
 	if state == "play" and action and map: _town_gps(dt)
 	_dyn_res(dt)
+	_flare(dt)
 	if state in ["intro", "title"] and drone: _fly(dt)
 	if tut >= 0 and state in ["play", "map"] and player and not (web and web.asleep): _tutorial(dt)
 	if state == "play":
@@ -1823,6 +1845,16 @@ func _qa_damage(check: Callable) -> void:
 	A.auto.erase("throttle"); A.auto.erase("steer")
 	check.call(D.hp(b) < 100.0 and D.hp(a) < hp_a and b.global_position.distance_to(b0) > 2.0, "a 20 m/s crash: both cars crumple (hp %.0f and %.0f), the other one slides %.0f m" % [D.hp(a), D.hp(b), b.global_position.distance_to(b0)])
 	A.car = null; A.car_v = 0.0
+	# 5. weight: square on, the speed is shared and nothing spins; on the corner the car turns; a van gives way less; one knocks into the next
+	D.loose.clear(); var made := []
+	for i in 4:
+		var m := Node3D.new(); add_child(m); m.global_position = Vector3(0, -300, -4.4 * i if i < 3 else 60.0); made.append(m)
+	made[3].set_meta("kind", "van"); made[3].global_position.z = -4.4
+	var kn: Callable = func(target: Node3D, off: float) -> Dictionary: D.loose.clear(); var o: Dictionary = D.collide(made[0], Vector2(0, -20), target, Vector2.ZERO, Vector2(off, -2.2)); o.b = D.loose[0].duplicate(); return o
+	var square: Dictionary = kn.call(made[1], 0.0); var corner: Dictionary = kn.call(made[1], 0.9); var heavy: Dictionary = kn.call(made[3], 0.0)
+	check.call(absf(square.v.y + square.b.v.y + 20.0) < 0.1 and absf(square.b.spin) < 0.01 and square.b.v.y < -10.0, "a square hit shares the speed (20 becomes %.1f and %.1f m/s) and spins nothing" % [-square.v.y, -square.b.v.y])
+	check.call(absf(corner.b.spin) > 0.5 and absf(heavy.b.v.y) < absf(square.b.v.y) - 1.0, "a hit on the corner spins the car (%.1f rad/s), and a van moves less than a sedan (%.1f against %.1f m/s)" % [corner.b.spin, -heavy.b.v.y, -square.b.v.y])
+	for m: Node3D in made: D.loose.clear(); m.queue_free()
 	b.set_meta("hp", 100.0); b.remove_meta("lost_bumper"); b.remove_meta("lost_hood")  # a hard hit to the nose: bumper and bonnet come off and lie on the road
 	var had: Array = D.debris.map(func(x): return x.node)
 	D.hit(b, b.global_position - b.global_basis.z * 2.0 + Vector3(0, 0.6, 0), b.global_basis.z, 62.0)
@@ -2733,7 +2765,7 @@ func _demo(dt: float) -> void:
 		new_game(); _become(as_who); demo_t = 0.0; mark("start_" + as_who)
 		if "--portrait" in OS.get_cmdline_user_args(): action.end_mission(); print("demo portrait of ", who); return  # no mission: he just stands for the camera
 		if "--moves" in OS.get_cmdline_user_args(): action.end_mission(); set_meta("moves", 0); print("demo moves"); return
-		if "--drive-to" in OS.get_cmdline_user_args():  # the long drive: straight into a car, no mission
+		if "--drive-to" in OS.get_cmdline_user_args() or "--tour" in OS.get_cmdline_user_args():  # the long drive: straight into a car, no mission
 			action.end_mission(); var me0: Vector2 = action.here(); var d0: Vector2 = action.street_dir(me0)
 			if "--highway" in OS.get_cmdline_user_args() and area == "corridor" and not city.fwy_lights.is_empty():  # the reel: start on Highway 1 east of Langley, under its lights
 				var want := from_latlon(Vector2(49.105, -122.52), "corridor"); var bd := INF
@@ -2814,12 +2846,14 @@ func _demo(dt: float) -> void:
 		want = minf(want, move_toward(get_meta("want", 0.0), 99.0, 5.0 * dt)); set_meta("want", want)  # brake at once, pick up gently: no lurching when the way ahead opens and shuts
 		# pure pursuit: turn the wheel just enough for the arc through the aim point, and hold the speed instead of hunting round it
 		var arc: float = 2.0 * sin(off) / clampf(d.length(), 4.0, 9.0 + absf(A.car_v) * 0.6) * maxf(A.car_v, 1.0) / maxf(A.turn_rate(maxf(A.car_v, 1.0)), 0.05)
-		A.auto.steer = clampf(arc, -1.0, 1.0) if absf(off) < 1.4 else signf(off)
+		var turn: float = clampf(arc, -1.0, 1.0) if absf(off) < 1.4 else signf(off)
+		if absf(turn) < 0.04: turn = 0.0
+		A.auto.steer = move_toward(float(A.auto.get("steer", 0.0)), turn, (1.6 if absf(off) < 0.5 else 4.0) * dt)   # eases on the straights, still quick in a real corner
 		A.auto.throttle = 0.0 if left < 9.0 else (-1.0 if want < 1.0 and A.car_v > 1.5 else clampf(want / A.car_top, 0.0, 1.0))
 		if want > 19.0: Input.action_press("run")
 		else: Input.action_release("run")
 	var follow := func(to: Vector2):  # pure pursuit on the GPS road route: aim 9 m down the line, slow before corners
-		var c: Vector3 = A.car.global_position; var me := Vector2(c.x, c.z); var aim := to; var cap := 22.0
+		var c: Vector3 = A.car.global_position; var me := Vector2(c.x, c.z); var aim := to; var cap: float = get_meta("cap", 22.0)
 		set_meta("path_t", get_meta("path_t", 0.0) - dt)
 		if get_meta("path_to", Vector2.INF) != to or get_meta("path_t") <= 0.0:
 			set_meta("path", map.astar.get_point_path(map.nearest(me), map.nearest(to))); set_meta("path_to", to); set_meta("path_t", 2.0)
@@ -2836,7 +2870,7 @@ func _demo(dt: float) -> void:
 					if seg >= need: return p + (path[j] - p).normalized() * need
 					need -= seg; p = path[j]; j += 1
 				return path[path.size() - 1]
-			var far: float = maxf(9.0, 4.0 + absf(A.car_v) * 0.6)  # look further ahead the faster it goes
+			var far: float = maxf(12.0, 6.0 + absf(A.car_v) * 0.85)  # look further ahead the faster it goes
 			aim = along.call(pr, k + 1, far)
 			var sd: Vector2 = (along.call(pr, k + 1, far + 1.0) - along.call(pr, k + 1, far - 1.0)).normalized()
 			aim += Vector2(-sd.y, sd.x) * (A.traffic.LANE - 0.15)  # the traffic lane, a hair inside it: clear of the centre line and with room past the cars parked at 3.2 m
@@ -2955,6 +2989,14 @@ func _demo(dt: float) -> void:
 			7: check.call(not switching and who != "Joshua", "Tab flew the camera over to " + who); switch_to(next_hero()); set_meta("moves", 8); set_meta("mt", t + 4.5)
 			8: print("QA ", "FAILED" if has_meta("failed") else "ALL PASS"); get_tree().quit(1 if has_meta("failed") else 0)
 		return
+	var ti := OS.get_cmdline_user_args().find("--tour")
+	if ti >= 0 and A.car:  # --tour "x:z,x:z": a slow drive past places, for video
+		var stops: PackedStringArray = OS.get_cmdline_user_args()[ti + 1].split(",")
+		var n: int = get_meta("tour_n", 0); A.D.own_scale = 0.0; A.wanted = 0; health = 100.0; set_meta("cap", 9.0)
+		if n >= stops.size(): print("QA ", "FAILED" if has_meta("failed") else "ALL PASS"); get_tree().quit(); return
+		var xz := stops[n].split(":"); var to := Vector2(float(xz[0]), float(xz[1])); follow.call(to)
+		if A.here().distance_to(to) < 30.0: print("tour reached stop %d at %.0f s" % [n, t]); set_meta("tour_n", n + 1); remove_meta("path_to")
+		return
 	var di := OS.get_cmdline_user_args().find("--drive-to")
 	if di >= 0:  # drive across the Lower Mainland: follow the GPS toward the destination, off the map's edge if need be
 		var legs: PackedStringArray = OS.get_cmdline_user_args()[di + 1].split(",")  # --drive-to downtown,brookswood: there and back
@@ -3039,7 +3081,7 @@ func _demo(dt: float) -> void:
 		A.auto.erase("aim"); A.auto.erase("shoot")  # straight after a fight: stop aiming at the last target and go
 		if not has_meta("jacked") and spree:
 			set_meta("jacked", true); check.call(A.kills >= 1, "%s shoots people (%d down)" % [who, A.kills])
-			check.call(A.wanted >= 1, "the cops notice (%d stars)" % A.wanted)
+			check.call(A.wanted >= 1 or not A.folk.calling.is_empty(), "the cops notice, or a witness is on the phone to them (%d stars)" % A.wanted)  # life.gd: with no cruiser in sight a call takes CALL seconds
 		if A.car and st.get("this", false) and A.car != m.get("car") and absf(A.car_v) < 1.0: A.auto.use = true  # wrong car: get out
 		elif not A.car:
 			var mc: Node3D = car_near.call()

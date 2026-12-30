@@ -274,7 +274,7 @@ func hits(from: Vector2, p: Vector2, h: float) -> bool:
 		if along < lim_a and side < 1.9:
 			if c.get("flee", false): c.v *= 0.6; last = c; return true  # rammed while running: it loses speed, keeps going
 			if c.wait < -2.0: c.wait = 2.0  # one 2 s stop per bump, not a fresh one every frame you lean on it
-			c.v = minf(c.v, 1.0); _honk(c); last = c
+			c.was = maxf(c.v, c.get("was", 0.0) * 0.8); c.v = minf(c.v, 1.0); _honk(c); last = c
 			return true
 	return false
 

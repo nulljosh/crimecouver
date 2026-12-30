@@ -982,7 +982,7 @@ func _drive(dt: float) -> void:
 	car_top = top
 	car_v = move_toward(car_v, thr * top if thr != 0.0 else 0.0, (11.0 * (1.0 + 0.25 * tune) if thr != 0.0 else 6.0) * dt)
 	st = move_toward(float(car.get_meta("wheel", 0.0)), st, (4.0 if st != 0.0 else 6.0) * dt); car.set_meta("wheel", st)  # the wheel takes a quarter second to turn: a key is all or nothing, and the car snapped round with it
-	car_h += st * signf(car_v) * turn_rate(car_v) * dt
+	car_h += (st * signf(car_v) * turn_rate(car_v) + car_kick) * dt; car_kick = move_toward(car_kick, 0.0, 5.0 * dt)
 	var fwd := Vector2(-sin(car_h), -cos(car_h))
 	var cur := Vector2(car.global_position.x, car.global_position.z)
 	var nxt := cur + fwd * car_v * dt
@@ -1000,8 +1000,7 @@ func _drive(dt: float) -> void:
 				_crash(tc.node, bumper, dir3, sp); D.hit(tc.node, bumper, dir3, 12.0); main.mark("ram"); set_meta("ram_t", clock + 0.6)
 			car_v *= 0.6
 		elif sp > 5.0:  # a real crash: both crumple, it gets knocked out of its lane and the driver bails
-			_crash(tc.node, bumper, dir3, sp); var n: Node3D = traffic.take(tc); cars.append(n); D.shove(n, fwd * car_v * 0.6)
-			car_v *= 0.3
+			_crash(tc.node, bumper, dir3, sp); var way := Vector2(-sin(tc.h), -cos(tc.h)) * float(tc.get("was", 0.0)); var n: Node3D = traffic.take(tc); cars.append(n); _knock(n, way, fwd, bumper)
 			if sp > 24.0 and _eject(sp, bumper): return
 		else: car_v = -car_v * 0.3; nxt = cur
 	elif parked != null:
@@ -1011,9 +1010,10 @@ func _drive(dt: float) -> void:
 			# (within 14 degrees: at 0.85, 32 degrees, a car parked at an angle let you drive straight through its nose)
 			car_v *= 0.97; nxt += pf.orthogonal() * signf(lat) * 0.05
 		elif sp > 3.0:
-			_crash(parked, bumper, dir3, sp); car_v *= 0.3
+			_crash(parked, bumper, dir3, sp)
+			if cops.any(func(k): return k.node == parked): car_v *= 0.3
+			else: _knock(parked, Vector2.ZERO, fwd, bumper)
 			if sp > 24.0 and _eject(sp, bumper): return
-			if not cops.any(func(k): return k.node == parked): D.shove(parked, fwd * car_v * 2.0)
 		else: car_v = -car_v * 0.3; nxt = cur
 	elif post != INF and absf(post) > D.half(car).x - 0.3:  # only a corner of the bumper: it slides past
 		car_v *= 0.98; nxt -= (fwd * signf(car_v)).orthogonal() * signf(post) * 0.06
@@ -1064,6 +1064,11 @@ func _car_audio_off() -> void:
 	engine.stop()
 	for p in [squeal_snd, wind_snd]:
 		if p: p.stop(); p.volume_db = -80.0
+
+## The weight of a crash: the other car slides and spins off the corner you hit, and yours slows and gets turned by as much.
+var car_kick := 0.0
+func _knock(other: Node3D, moving: Vector2, fwd: Vector2, at: Vector3) -> void:
+	var k: Dictionary = D.collide(car, fwd * car_v, other, moving, Vector2(at.x, at.z)); car_v = (k.v as Vector2).dot(fwd); car_kick = k.spin
 
 ## Both cars take the hit, the harder the faster: dents where they touched, sparks, glass, a crunch.
 func _crash(other: Node3D, at: Vector3, dir3: Vector3, sp: float) -> void:

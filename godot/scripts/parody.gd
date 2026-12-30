@@ -70,7 +70,14 @@ static func tower(name: String) -> String:
 	var k := name.split(" - ")[0].strip_edges().to_lower().replace("’", "'")  # the wall shows what is before the dash (city.gd)
 	return TOWERS[k] if TOWERS.has(k) else shop(name)
 
+## Joshua's own build (run from source) shows the real names. Every export (web, Mac, Windows, stores) keeps the jokes,
+## and so does QA and the public reel unless it asks with --real.
+static func real_names() -> bool:
+	var a := OS.get_cmdline_user_args()
+	return OS.has_feature("editor") and ("--real" in a or not "--qa" in a)
+
 static func rename(d: Dictionary) -> void:
+	if real_names(): return
 	for p in d.get("pois", []):
 		if p.size() > 3: p[3] = shop(str(p[3]))
 	for b in d.get("buildings", []):

@@ -191,7 +191,7 @@ func build(city: Node) -> void:
 	for p in city.kerb_pts:
 		i += 1
 		if Slice.due(): await Slice.rest()
-		if city.blocked(p) or city.in_road(p): continue  # no trees in the driving lane
+		if city.blocked(p) or city.in_road(p, 1.8 if city.suburb else 0.4): continue  # no trees in the driving lane, and out here no branches over it
 		var k := Vector2i(floori(p.x / CHUNK), floori(p.y / CHUNK))
 		if not cells.has(k): cells[k] = {"trees": [], "lamps": []}
 		var h := hash(Vector2i(roundi(p.x), roundi(p.y)))
@@ -234,6 +234,28 @@ static func _near_fade(m: BaseMaterial3D) -> void:
 
 var far_crown: ArrayMesh   # the same crown in a sixth of the cards, drawn past NEAR_LOD
 const NEAR_LOD := 110.0     # full crowns (and their shadows) only this close; the sun's shadows end at 120 m anyway
+
+## The big chains' tall roadside signs, at the kerb in front of each: how you find your way in the suburbs.
+const PYLONS := {"McDoogal's": "#c8102e", "Fourbucks": "#00633e", "Tim Shortons": "#8a1020", "McDonald's": "#c8102e", "Starbucks": "#00633e", "Tim Hortons": "#8a1020"}
+var pylons := 0
+func landmarks_signs(list: Array) -> void:
+	if not land.suburb: return   # downtown they are shopfronts under towers
+	for p in list:
+		if p.size() < 4 or not PYLONS.has(str(p[3])): continue
+		var at := Vector2(p[0], p[1]); var lane: Array = land.lane_near(at, Vector2.UP, 90.0)
+		if lane.is_empty(): continue
+		var q := Geometry2D.get_closest_point_to_segment(at, lane[0], lane[1]); var out := (at - q).normalized()
+		var foot := q + out * 9.0
+		for i in 12:
+			if not land.blocked(foot) and not land.in_road(foot, 1.0): break
+			foot += out
+		var root := Node3D.new(); root.position = Vector3(foot.x, 0, foot.y); root.rotation.y = atan2(lane[1].x - lane[0].x, lane[1].y - lane[0].y); add_child(root)
+		var post := MeshInstance3D.new(); var pm := BoxMesh.new(); pm.size = Vector3(0.3, 7.0, 0.3); pm.material = _mat(Color("#2b2e33")); post.mesh = pm; post.position.y = 3.5; root.add_child(post)
+		var box := MeshInstance3D.new(); var bm := BoxMesh.new(); bm.size = Vector3(4.6, 1.8, 0.4); var m := _mat(Color(PYLONS[str(p[3])])); m.emission_enabled = true; m.emission = m.albedo_color; m.emission_energy_multiplier = 0.5; bm.material = m; box.mesh = bm; box.position.y = 7.6; root.add_child(box)
+		for side in [-1.0, 1.0]:   # readable from both directions
+			var l := Label3D.new(); l.font = font; l.text = str(p[3]).to_upper(); l.font_size = 96; l.pixel_size = 0.0075; l.double_sided = false; l.outline_size = 8
+			l.position = Vector3(0, 7.6, 0.22 * side); l.rotation.y = 0.0 if side > 0.0 else PI; root.add_child(l)
+		_post(foot); pylons += 1   # a car stops at it
 
 ## The pit a street tree grows from: a stone edge round dark soil, flat on the sidewalk.
 func _pit() -> ArrayMesh:
@@ -437,13 +459,13 @@ func _woods(c: Vector2) -> void:
 
 func _wood_cell(k: Vector2i) -> Node3D:
 	var d := clampf(_wnoise.get_noise_2d(k.x * 3.1, k.y * 3.1) * 0.5 + 0.5, 0.0, 1.0)
-	var n := (160 if land.brookswood else 3) + int(40.0 * smoothstep(0.45, 0.8, d))  # Brookswood is a town under tall firs   # outside mapped forest: open field, a few trees, or a copse
+	var n := (240 if land.brookswood else (26 if land.suburb else 3)) + int(40.0 * smoothstep(0.45, 0.8, d))  # Brookswood is a town under tall firs   # outside mapped forest: open field, a few trees, or a copse
 	var firs := []; var broad := []
-	for i in (270 if land.brookswood else 90):   # mapped forest (OSM wood) takes every candidate; elsewhere the first n
+	for i in (340 if land.brookswood else 90):   # mapped forest (OSM wood) takes every candidate; elsewhere the first n
 		var h := absi(hash(Vector3i(k.x, k.y, i)))
 		var p := Vector2((k.x + (h % 1000) / 1000.0) * WOOD, (k.y + ((h / 1000) % 1000) / 1000.0) * WOOD)
 		if i >= n and not land.in_woods(p): continue
-		if not land.open_land(p, 5.5 if land.brookswood else 9.0) or land.paved(p) or land.in_road(p, 1.0): continue  # no firs between the shops, or in the outside lane of a wide road
+		if not land.open_land(p, 5.5 if land.brookswood else 9.0) or land.paved(p) or land.in_road(p, 3.5): continue  # no firs between the shops, or in the outside lane of a wide road
 		if land.brookswood and [Vector2(4.5, 0), Vector2(-4.5, 0), Vector2(0, 4.5), Vector2(0, -4.5)].any(func(o): return land.blocked(p + o)): continue  # boughs stay off the roofs
 		if h % 10 < (9 if land.brookswood else 7): firs.append(p)
 		else: broad.append(p)
@@ -462,7 +484,7 @@ func _wood_mm(root: Node3D, mesh: Mesh, pts: Array, y: float, tint: bool) -> voi
 	for i in pts.size():
 		var p: Vector2 = pts[i]; var h := absi(hash(Vector2i(roundi(p.x * 3.0), roundi(p.y * 3.0))))
 		var s := 0.75 + (h % 100) / 110.0
-		var tall: bool = land.brookswood and mesh == _conifer
+		var tall: bool = land.suburb and mesh == _conifer
 		if tall: s = 1.25 + (h % 100) / 105.0   # Douglas firs, 17 to 30 m
 		mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, (h % 628) / 100.0).scaled(Vector3.ONE * s), Vector3(p.x, y * s, p.y) - root.position))
 		if tint: mm.set_instance_color(i, Color(0.2 + (h % 7) / 40.0, (h % 13) / 12.0, 0.0) if mesh == _wcrown else Color.from_hsv(0.31 + (h % 9) / 200.0, 0.45, (0.17 if tall else 0.30) + (h % 11) / 90.0))
