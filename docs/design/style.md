@@ -7,13 +7,12 @@ How the Godot build looks and sounds as of v2.3.2, and the rules for anything ne
 An open-world crime game's loading screens, set in Vancouver. Inked comic panels in a grid with black gutters, a loud condensed wordmark, one hot red, and the live city behind it all. In game it is a clear Vancouver day: grey concrete, teal glass towers, West Coast houses, the North Shore mountains to the north.
 
 ## Type
-- **Display: Anton** (`godot/assets/Anton.woff2`, OFL, `Anton-OFL.txt`). Capitals only. The wordmark, screen titles (PAUSED, SETTINGS), the street HUD, mission banners, red tags (TIP, DOWNTOWN, LIVE), shop signs in the world. Hard black outline, about size / 9.
-- **Text: Futura**, then Helvetica Neue (a SystemFont). Everything you read in sentences: tips, buttons, objectives, control hints, settings labels.
-- Spaced caps (Futura with glyph spacing 5 to 6) for small kickers like "A  JAYBULB  GAME".
-- Never set sentences in Anton. `assets/Seawall.ttf` (our own face) is imported but unused in the Godot build.
+- **Display: Seawall** (`godot/assets/Seawall.ttf`), our own face. Capitals only. The wordmark, screen titles, mission banners, red tags, shop signs in the world. Hard black outline, about size / 9.
+- **Text: Seawall Text** (`godot/assets/SeawallText.ttf`). Everything you read in sentences: tips, buttons, objectives, control hints, settings labels.
+- Both come out of `tools/make_font.py`. Change a letter there, never in a font editor.
 
 ## Wordmark
-`VANCOUVER` in white over `VICE` in red at 1.25 times the size, stacked tight (negative separation), Anton with a black outline. Centred on the intro, left-aligned in the title menu, bottom right on the loading card. Over pictures, a 48 percent black scrim, never a gradient.
+`VANCOUVER` in white over `VICE` in red at 1.25 times the size, stacked tight (negative separation), Seawall with a black outline. Centred on the intro, left-aligned in the title menu, bottom right on the loading card. Over pictures, a 48 percent black scrim, never a gradient.
 
 ## Palette
 
@@ -59,9 +58,9 @@ White and cool greys, plus a real palette. Never beige, sand, cream or warm-pape
 - **Loading card**: one big inked panel of the key art, the wordmark bottom right, and the tip strip along the bottom (red TIP tag, a joke, a spinner, LOADING, a red progress bar).
 - **Opening** (about 9 s, any key skips): the bar fills and reads READY, five inked panels slam into a grid one at a time with a red JAYBULB PRESENTS panel, the grid falls away to the city from the air, a red VANCOUVER, BRITISH COLUMBIA tag, then the wordmark lands over a scrim.
 - **Title**: a comic grid. Left, the menu on asphalt (kicker, wordmark, "Welcome to Vancouver. Don't get caught.", Continue with a save line, New game, Settings, Quit). Top right, a window onto the live city with a DOWNTOWN, LIVE tag. Bottom right, three panels that swap art every few seconds. Tips rotate every 7 s.
-- **Pause and settings**: a dark shade over the frozen game, a big Anton title, a pink double rule, an asphalt card. Buttons are transparent until hovered or focused, then solid red.
+- **Pause and settings**: a dark shade over the frozen game, a big Seawall title, a pink double rule, an asphalt card. Buttons are transparent until hovered or focused, then solid red.
 - **Comic panels**: art from `assets/art/` (key-art.png crops, dad.jpg, panel0 to 3, heist, getaway) inked by the `COMIC` shader in `ui.gd`: Sobel outlines, flat colour bands, halftone dots in the shadows, gentle saturation. Each panel has a 3 px white keyline and drifts slowly inside its cell.
-- **HUD**: hero and street top left (Anton, outlined), stars top right, objective along the bottom, banners across the middle in yellow Anton, round radar bottom left, small control hints at the very bottom.
+- **HUD**: hero and street top left (Seawall, outlined), stars top right, objective along the bottom, banners across the middle in yellow Seawall, round radar bottom left, small control hints at the very bottom.
 
 ## Icon
 Synthwave: Harbour Centre in silhouette against a striped sunset sun over the North Shore and a purple sea. Sky #1a0b3d to #c2186b to #ff7a2e, sun #ffe36b to #ff4f7b, ridge #3a1557. Rounded square, solid background. Source `godot/icon.svg`, built into `icon.png` and `icon.icns`.

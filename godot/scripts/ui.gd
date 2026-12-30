@@ -1,7 +1,7 @@
 extends CanvasLayer
 ## Everything you see on top of the city: the loading card, the opening, the title screen, settings, the pause card and the HUD.
 ## Look: the open-world loading screen. Inked comic panels of the game's own art in a grid with black gutters,
-## a tall condensed wordmark (Anton, OFL, assets/Anton-OFL.txt), a red TIP tag with a Vancouver joke, a spinner
+## a tall condensed wordmark (Seawall, our own face, tools/make_font.py), a red TIP tag with a Vancouver joke, a spinner
 ## and a progress bar. The title keeps the live city in one panel of the grid. Futura for everything you read.
 
 const NIGHT := Color("#0c0d10")
@@ -79,7 +79,7 @@ void fragment() {
 
 var main: Node
 var display: Font
-var body: SystemFont
+var body: Font
 var hud: Label
 var cross: Label
 var money: Label
@@ -105,8 +105,8 @@ var _built := 0
 
 func _ready() -> void:
 	layer = 10
-	display = load("res://assets/Anton.woff2")
-	body = SystemFont.new(); body.font_names = PackedStringArray(["Futura", "Helvetica Neue"])
+	display = load("res://assets/Seawall.ttf")
+	body = load("res://assets/SeawallText.ttf")
 	_comic = Shader.new(); _comic.code = COMIC
 	_tip = randi() % TIPS.size()
 	hud = _label("", 18, PAPER, HORIZONTAL_ALIGNMENT_LEFT); hud.position = Vector2(24, 18)

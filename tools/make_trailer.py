@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Cut the trailer from recorded gameplay: one or two words at a time, hard cuts on the beat, black gaps (docs/design/trailer.md).
 
-  python3 tools/make_trailer.py <footage dir> [out.mp4] [anton.ttf] [--have]
+  python3 tools/make_trailer.py <footage dir> [out.mp4] [--have]
 
 The footage dir holds <name>.mp4 (or .avi) and <name>.log for the takes in .github/workflows/reel.yml (flyover to Brookswood in its clip list). The logs carry
-"MARK <event> <frame>" lines, so each shot is placed on an event, not by hand. The font is the landing page's own Anton
-(site/fonts/anton.woff2 unpacked to a .ttf). The score is godot/assets/audio/music_*.ogg with the game sound under it.
+"MARK <event> <frame>" lines, so each shot is placed on an event, not by hand. The font is our own Seawall
+(brand/Seawall.ttf). The score is godot/assets/audio/music_*.ogg with the game sound under it.
 """
 import os, re, subprocess, sys
 
@@ -14,14 +14,14 @@ AUD = os.path.join(ROOT, "godot/assets/audio")
 HAVE = "--have" in sys.argv; sys.argv = [x for x in sys.argv if x != "--have"]
 F = sys.argv[1]
 OUT = sys.argv[2] if len(sys.argv) > 2 else os.path.join(ROOT, "site/trailer.mp4")
-FONT = sys.argv[3] if len(sys.argv) > 3 else os.path.join(F, "anton.ttf")
+FONT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "brand", "Seawall.ttf")
 LIGHT = "/System/Library/Fonts/Helvetica.ttc"
 TMP = os.path.join(F, "cut"); os.makedirs(TMP, exist_ok=True)
 FPS = 30; RED = "0xe2362c"; INK = "0x0c0d11"
 SLOW, FAST = 60 / 90, 60 / 120   # one beat of the cruise cue and of the chase cue, in seconds
 
 # A shot: (source, event, nth, offset s, beats, look, words). source None = black. look: full, inset, doors (black opens onto it).
-# A word: (beat it lands on, text, style, x, y): big = Anton, red = Anton in red, small = Helvetica. x, y are the centre, 0 to 1.
+# A word: (beat it lands on, text, style, x, y): big = Seawall, red = Seawall in red, small = Helvetica. x, y are the centre, 0 to 1.
 ACT1 = [(None, "", 0, 0, 1, "", [(0, "This is", "small", .5, .5)]),
         ("flyover", "title", 0, 3.0, 4, "doors", [(1, "VANCOUVER", "big", .5, .5)]),
         ("Ben", "step_drive_to", 1, 8.0, 2, "full", [(0, "where", "small", .3, .36), (1, "RENT", "big", .5, .36)]),

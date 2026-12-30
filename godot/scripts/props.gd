@@ -166,7 +166,7 @@ func build(city: Node) -> void:
 		n += c.trees.size() + c.lamps.size()
 	if city.origin.is_equal_approx(Vector2(49.2833, -123.1187)): _landmarks()  # downtown's towers sit in downtown's coordinates
 	_mountains(); _sky_life()
-	font = load("res://assets/Anton.woff2")
+	font = load("res://assets/Seawall.ttf")
 	for i2 in 36:
 		var l := Label3D.new(); l.font = font; l.font_size = 72; l.pixel_size = 0.011; l.outline_size = 18; l.outline_modulate = Color(0, 0, 0, 0.9)
 		l.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y; l.visible = false; add_child(l); signs.append(l)
@@ -357,7 +357,7 @@ func highway(city: Node, towns: Array, scale: float) -> void:
 		for x in [-2.4, 2.4]:
 			var pi3 := MeshInstance3D.new(); pi3.mesh = post; pi3.position = Vector3(x, 2.8, -0.12); pi3.visibility_range_end = 700.0; root.add_child(pi3)
 		var bi := MeshInstance3D.new(); bi.mesh = board; bi.position = Vector3(0, 5.0, 0); bi.visibility_range_end = 700.0; root.add_child(bi)
-		var l := Label3D.new(); l.font = load("res://assets/Anton.woff2"); l.font_size = 96; l.pixel_size = 0.012; l.modulate = Color(0.97, 0.98, 0.97)
+		var l := Label3D.new(); l.font = load("res://assets/Seawall.ttf"); l.font_size = 96; l.pixel_size = 0.012; l.modulate = Color(0.97, 0.98, 0.97)
 		l.text = "%s  %d km" % [best.to_upper(), maxi(1, roundi(bd / scale / 1000.0))]; l.double_sided = false; l.position = Vector3(0, 5.0, 0.07)
 		l.visibility_range_end = 450.0; root.add_child(l); hw_signs.append(l.text)
 	print("highway ", hw_lights, " lights, ", hw_signs.size(), " signs: ", ", ".join(hw_signs.slice(0, 5)))

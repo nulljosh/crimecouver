@@ -113,7 +113,7 @@ func _build(o: Dictionary, id: String) -> void:
 		var found := n.find_children("*", "AnimationPlayer", true, false)
 		if found.size() > 0: o.anim = found[0]; A._clips(found[0])
 		A._dress(n, randf(), A.PED_TOP.get(path.get_file().get_basename(), ""))
-	var tag := Label3D.new(); tag.text = o.name; tag.font = load("res://assets/Anton.woff2"); tag.font_size = 48; tag.pixel_size = 0.005; tag.outline_size = 12
+	var tag := Label3D.new(); tag.text = o.name; tag.font = load("res://assets/Seawall.ttf"); tag.font_size = 48; tag.pixel_size = 0.005; tag.outline_size = 12
 	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED; tag.position.y = 2.2; n.add_child(tag)
 	add_child(n); o.node = n
 	n.position = Vector3(o.to.x, 0.0, o.to.y); n.rotation.y = float(o.yaw) + (0.0 if o.drive else PI)

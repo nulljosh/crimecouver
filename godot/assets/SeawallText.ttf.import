@@ -2,13 +2,13 @@
 
 importer="font_data_dynamic"
 type="FontFile"
-uid="uid://dg7gadvuj1a3w"
-path="res://.godot/imported/Anton.woff2-200385a03513b23de432a98cefc7c971.fontdata"
+uid="uid://cwlapc403maw1"
+path="res://.godot/imported/SeawallText.ttf-bbd319fa8cf644bebe8c7d2370cb7715.fontdata"
 
 [deps]
 
-source_file="res://assets/Anton.woff2"
-dest_files=["res://.godot/imported/Anton.woff2-200385a03513b23de432a98cefc7c971.fontdata"]
+source_file="res://assets/SeawallText.ttf"
+dest_files=["res://.godot/imported/SeawallText.ttf-bbd319fa8cf644bebe8c7d2370cb7715.fontdata"]
 
 [params]
 

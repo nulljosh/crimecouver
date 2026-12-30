@@ -6,7 +6,7 @@ const LINES := [
 	["WEATHER", "Data Source: Environment and Climate Change Canada"],
 	["PEOPLE, CARS AND PICTURES", "Some of the people, vehicles, animations and painted pictures were made with AI image and 3D tools (Higgsfield, Meshy and Hyper3D Rodin) for this game. Nothing is made by AI while you play."],
 	["MUSIC AND SOUND", "Every song and sound is made from scratch by the game's own tools. No samples, no recordings."],
-	["LETTERS", "Anton by The Anton Project Authors, SIL Open Font License 1.1. Seawall is our own."],
+	["LETTERS", "Seawall and Seawall Text, drawn for this game."],
 	["A JOKE", "The streets are real. The story, the companies and the crimes are made up, and no business in Vancouver paid for this or approved it."],
 ]
 ## The engine and the libraries inside it, from Godot itself, so the list always matches the version that shipped.

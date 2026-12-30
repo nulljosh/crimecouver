@@ -1499,7 +1499,7 @@ func _qa_pad(check: Callable) -> void:
 	pad._switch(false)
 	pause_game(); ui.settings(ui.pause); ui.next_tab(1); var tab: String = ui.settings_on; ui.credits(ui.pause)
 	var words := "\n".join(ui.screen.find_children("*", "Label", true, false).map(func(l): return l.text))
-	check.call(tab == "CONTROLS" and ["OpenStreetMap", "ODbL", "Environment and Climate Change Canada", "Higgsfield", "SIL Open Font License", "Permission is hereby granted"].all(func(w): return w in words), "the credits name the map, the weather, the AI tools, the font and Godot's licence (%d letters)" % words.length())
+	check.call(tab == "CONTROLS" and ["OpenStreetMap", "ODbL", "Environment and Climate Change Canada", "Higgsfield", "Seawall", "Permission is hereby granted"].all(func(w): return w in words), "the credits name the map, the weather, the AI tools, the font and Godot's licence (%d letters)" % words.length())
 	resume()
 
 func _qa_online(check: Callable) -> void:

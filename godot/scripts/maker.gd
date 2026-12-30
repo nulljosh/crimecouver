@@ -156,8 +156,8 @@ func parse(text: String) -> Dictionary:
 		m = _m("(?:wait|stay|hide|hold out)(?: for)? (\\w+) (seconds?|minutes?)(?: (?:at|by|near|on|in) (.+))?", line)
 		if m:
 			var where: String = place.call(m.get_string(3), true, n) if m.get_string(3) != "" else last
-			if where == "" and m.get_string(3) == "": where = place.call("here", true, n)
-			add.call({"type": "hold", "at": where, "r": 8.0, "s": float(clampi(_num(m.get_string(1), 1, 3600, 10) * (60 if m.get_string(2).to_lower().begins_with("min") else 1), 1, 180))}, line); continue
+			if where == "" and m.get_string(3) == "": where = "here"; def.places["here"] = "here"  # where you stand when it starts
+			add.call({"type": "hold", "at": where, "r": 8.0 if m.get_string(3) != "" else 25.0, "s": float(clampi(_num(m.get_string(1), 1, 3600, 10) * (60 if m.get_string(2).to_lower().begins_with("min") else 1), 1, 180))}, line); continue
 		m = _m("([\\w' ]{2,18}): *(.+)", line)
 		if m: call.assign([m.get_string(1).to_upper(), m.get_string(2).substr(0, 140)]); continue
 		errors.append("Line %d: I don't know how to do \"%s\"." % [n, line.substr(0, 40)])

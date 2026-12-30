@@ -213,7 +213,7 @@ func _box(size: Vector3, pos: Vector3, col: Color, solid := true) -> void:
 	var sb := StaticBody3D.new(); var cs := CollisionShape3D.new(); var sh := BoxShape3D.new(); sh.size = size; cs.shape = sh; sb.add_child(cs); sb.position = pos; _room.add_child(sb)
 
 func _sign(text: String, size: int, pos: Vector3, col: Color, turn := 0.0) -> void:
-	var l := Label3D.new(); l.font = load("res://assets/Anton.woff2"); l.font_size = size; l.pixel_size = 0.005; l.text = text; l.modulate = col
+	var l := Label3D.new(); l.font = load("res://assets/Seawall.ttf"); l.font_size = size; l.pixel_size = 0.005; l.text = text; l.modulate = col
 	l.position = pos; l.rotation.y = turn; _room.add_child(l)
 
 ## The room: a shell, a counter with a clerk behind it, a mat at the way out, then what each kind of store sells. The
@@ -319,7 +319,7 @@ func _home(at: Vector2, pad: Vector2, dir: Vector2) -> void:
 	var ring := MeshInstance3D.new(); var tm := TorusMesh.new(); tm.inner_radius = 1.05; tm.outer_radius = 1.25
 	var rm := StandardMaterial3D.new(); rm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; rm.albedo_color = Color(1, 1, 1, 0.9); tm.material = rm
 	ring.mesh = tm; ring.position = Vector3(at.x, 0.12, at.y); add_child(ring)
-	var font: Font = load("res://assets/Anton.woff2")
+	var font: Font = load("res://assets/Seawall.ttf")
 	var sign := Label3D.new(); sign.font = font; sign.font_size = 110; sign.pixel_size = 0.012; sign.text = "HOME"
 	sign.outline_size = 18; sign.outline_modulate = Color(0, 0, 0, 0.9); sign.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
 	sign.position = Vector3(at.x, 3.8, at.y); sign.visibility_range_end = 220.0; add_child(sign)
@@ -390,7 +390,7 @@ func _gas(kp: Vector2, out: Vector2) -> void:
 		var pump: Node3D = box.call(Vector3(0.7, 1.7, 0.5), Vector3(x, 0.85, 4.0), red, true)
 		box.call(Vector3(0.9, 0.18, 0.9), Vector3(x, 0.09, 4.0), steel)  # its island
 		pumps.append({"node": pump, "at": root.to_global(Vector3(x, 0.85, 4.0)), "back": 0.0})
-	var font: Font = load("res://assets/Anton.woff2")
+	var font: Font = load("res://assets/Seawall.ttf")
 	var sign := Label3D.new(); sign.font = font; sign.font_size = 110; sign.pixel_size = 0.012; sign.text = "GASTOWN GAS"
 	sign.modulate = Color("#ffd23f"); sign.outline_size = 18; sign.outline_modulate = Color(0, 0, 0, 0.9); sign.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
 	sign.position = Vector3(0, 6.0, 4.0); sign.visibility_range_end = 260.0; root.add_child(sign)
@@ -424,7 +424,7 @@ func _store(at: Vector2, word := "OPEN LATE", col := Color("#5fd35a")) -> void:
 	var ring := MeshInstance3D.new(); var tm := TorusMesh.new(); tm.inner_radius = 1.0; tm.outer_radius = 1.15
 	var rm := StandardMaterial3D.new(); rm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; rm.albedo_color = Color(1, 1, 1, 0.8); tm.material = rm
 	ring.mesh = tm; ring.position = Vector3(at.x, 0.12, at.y); ring.visibility_range_end = 160.0; add_child(ring)
-	var sign := Label3D.new(); sign.font = load("res://assets/Anton.woff2"); sign.font_size = 96; sign.pixel_size = 0.012; sign.text = word
+	var sign := Label3D.new(); sign.font = load("res://assets/Seawall.ttf"); sign.font_size = 96; sign.pixel_size = 0.012; sign.text = word
 	sign.modulate = col; sign.outline_size = 18; sign.outline_modulate = Color(0, 0, 0, 0.9); sign.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
 	sign.position = Vector3(at.x, 3.6, at.y); sign.visibility_range_end = 200.0; add_child(sign)
 
@@ -470,7 +470,7 @@ func _gun_store() -> void:
 	var ring := MeshInstance3D.new(); var tm := TorusMesh.new(); tm.inner_radius = 1.05; tm.outer_radius = 1.25
 	var rm := StandardMaterial3D.new(); rm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; rm.albedo_color = Color("#ff8a3b"); tm.material = rm
 	ring.mesh = tm; ring.position = Vector3(gun_at.x, 0.12, gun_at.y); add_child(ring)
-	var font: Font = load("res://assets/Anton.woff2")
+	var font: Font = load("res://assets/Seawall.ttf")
 	var sign := Label3D.new(); sign.font = font; sign.font_size = 120; sign.pixel_size = 0.012; sign.text = "GUNS"
 	sign.modulate = Color("#ff3b30"); sign.outline_size = 22; sign.outline_modulate = Color(0, 0, 0, 0.9)
 	sign.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y; sign.position = Vector3(gun_at.x, 4.2, gun_at.y); add_child(sign)
@@ -490,7 +490,7 @@ func _bay() -> void:
 	var padm := StandardMaterial3D.new(); padm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; padm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	padm.albedo_color = Color(0.35, 0.7, 1.0, 0.28); pm.material = padm; pad.mesh = pm; pad.position = Vector3(0, 0.06, 0); root.add_child(pad)
 	for side in [1.0, -1.0]:  # the sign reads from both ways down the street
-		var l := Label3D.new(); l.font = load("res://assets/Anton.woff2"); l.font_size = 72; l.pixel_size = 0.012; l.text = "RESPRAY  $%d" % SPRAY
+		var l := Label3D.new(); l.font = load("res://assets/Seawall.ttf"); l.font_size = 72; l.pixel_size = 0.012; l.text = "RESPRAY  $%d" % SPRAY
 		l.modulate = Color("#5ab4ff"); l.outline_size = 12; l.outline_modulate = Color(0, 0, 0, 0.9); l.position = Vector3(0, 4.6, 0.22 * side)
 		l.rotation.y = 0.0 if side > 0 else PI; l.visibility_range_end = 260.0; root.add_child(l)
 

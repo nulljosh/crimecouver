@@ -150,7 +150,7 @@ stamp = lambda f: "%02d:%02d:%06.3f" % (f / FPS // 3600, f / FPS // 60 % 60, f /
 
 # --- The band along the bottom: captions in the middle, Sarah's cam on the right ---
 BH = round(H * .34); M = round(H * .033); CS = round(H * .24); R = round(CS * .1)
-cap_font = plain_font(round(H * .037)); tag_font = ImageFont.truetype(str(root / "site/fonts/anton.woff2"), round(H * .026))
+cap_font = plain_font(round(H * .037)); tag_font = ImageFont.truetype(str(root / "brand/Seawall.ttf"), round(H * .026))
 face = Image.open(root / "site/img/crew-sarah.jpg").convert("RGB").crop((95, 55, 505, 465))
 shape = Image.new("L", (CS, CS), 0); ImageDraw.Draw(shape).rounded_rectangle((0, 0, CS - 1, CS - 1), R, fill=255)
 STEPS = 12
