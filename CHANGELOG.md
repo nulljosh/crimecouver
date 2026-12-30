@@ -3,6 +3,7 @@
 All the releases, newest first. Every version is tagged on GitHub with builds attached.
 
 ## Unreleased
+New: an Apple Watch app. Walk the streets from above, get in a car and take it to the beacon. Hold where you want to go, tap by a car to get in or out.
 Fix: in the browser, arriving from another town when the list of towns fails to load no longer hits a script error while choosing where to start.
 Fix: a saved game with a cap or garage car colour that isn't a real colour now loads without it.
 New, in the Unreal build's source: shoot from the car in the first cop chase. Look back, left click, and six hits stop the cop car. Not in a packaged build yet.
