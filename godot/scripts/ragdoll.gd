@@ -110,7 +110,7 @@ func step() -> void:
 	for k in at:
 		if at[k].y <= _floor(k) + 0.001:   # the road grips, and nothing bounces
 			var v: Vector3 = at[k] - was[k]; was[k] = at[k] - Vector3(v.x, 0, v.z) * 0.8
-		if walls and city.blocked(Vector2(at[k].x, at[k].z)): at[k].x = was[k].x; at[k].z = was[k].z
+		if walls and is_instance_valid(city) and city.blocked(Vector2(at[k].x, at[k].z)): at[k].x = was[k].x; at[k].z = was[k].z
 
 func _floor(k: String) -> float:
 	return ground + (0.11 if k in ["hips", "chest", "head"] else 0.07)

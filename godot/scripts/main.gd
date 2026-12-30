@@ -2340,10 +2340,13 @@ func _qa_go_round(check: Callable) -> void:
 func _qa_officers(check: Callable) -> void:
 	var A: Node3D = action; var p0 := player.global_position; var c0 := cash; var car0: Node3D = A.car
 	A.car = null; for c in A.cops: c.node.queue_free()
-	A.cops.clear(); A.wanted = 2; A.cop_t = 999.0; var me: Vector2 = A.here(); var dir: Vector2 = A.street_dir(me)
+	A.cops.clear(); A.wanted = 2; A.cop_t = 999.0
+	for q: Vector2 in city.road_points_near(A.here(), 60.0): player.global_position = Vector3(q.x, 0, q.y); break  # out in the road, whatever ran before
+	var me: Vector2 = A.here(); var dir: Vector2 = A.street_dir(me)
 	var cr: Dictionary = A._cruiser(me + dir * 9.0); A.cops.append(cr); A._officers(0.05); var o = cr.get("officer")
 	check.call(o != null and o.role == "cop", "an officer gets out of a stopped cruiser")
 	if o != null:
+		o.node.global_position = cr.node.global_position + (cr.node.global_position - player.global_position).normalized() * 1.5  # the worst start: behind their own car
 		var far: float = o.node.global_position.distance_to(player.global_position)
 		for i in 300:  # hold the heat at two stars: a passer-by phoning it in mid-run made him open fire instead, and this failed one run in four
 			if A.wanted == 0 or not A.peds.has(o) or not is_instance_valid(o.node): break
