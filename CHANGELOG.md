@@ -5,6 +5,7 @@ All the releases, newest first. Every version is tagged on GitHub with builds at
 ## Unreleased
 
 - Browser: the mountains no longer paint a stripe across the street, and one click starts the game.
+- A name over someone's head no longer fills the screen when you walk past them.
 
 ## 6.1.1
 

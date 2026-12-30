@@ -1973,7 +1973,7 @@ func offer(id: String) -> void:
 			if not ap.has_animation("Stand"): ap.get_animation_library("").add_animation("Stand", h.anim.get_animation("Stand"))
 			ap.play("Stand")
 	var tag := Label3D.new(); tag.text = giver.capitalize(); tag.font = load("res://assets/SeawallText.ttf"); tag.font_size = 40; tag.outline_size = 10
-	tag.pixel_size = 0.006; tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED; tag.modulate = Color("#ffd23f"); tag.position.y = 2.45; n.add_child(tag)
+	tag.pixel_size = 0.006; tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED; tag.modulate = Color("#ffd23f"); tag.position.y = 2.45; tag.visibility_range_begin = 4.0; n.add_child(tag)  # walk past and it filled the screen
 	contact = {"id": id, "name": giver.capitalize(), "at": at, "node": n}
 
 ## All the street view says: that there is someone here to talk to. The rest is on the map (M).
