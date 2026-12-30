@@ -16,10 +16,10 @@ It rains nine months a year. Steal a car on Granville, rob the 6-Twelve, lose th
 The map is the real city from OpenStreetMap. The desktop game covers the whole Lower Mainland, out Highway 1 to Chilliwack.
 
 <p align="center">
-<img src="docs/img/game-street.jpg" width="49%" alt="Ben on a Gastown street, a van parked at the curb">
-<img src="docs/img/game-mission.jpg" width="49%" alt="A story mission: Dad's hard drive at a pawn shop">
-<img src="docs/img/game-map.jpg" width="49%" alt="The city map, real streets from OpenStreetMap">
-<img src="docs/img/game-traffic.jpg" width="49%" alt="Highway traffic on the drive out to Langley">
+<img src="docs/img/clip-drive.gif" width="49%" alt="Driving downtown on real Vancouver streets">
+<img src="docs/img/clip-shootout.gif" width="49%" alt="Climbing out and shooting at a taxi">
+<img src="docs/img/clip-crew.gif" width="49%" alt="Tab switches between the family">
+<img src="docs/img/clip-highway.gif" width="49%" alt="The highway drive out past the city">
 </p>
 
 ## The game
