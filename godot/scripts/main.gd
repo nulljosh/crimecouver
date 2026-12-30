@@ -5,7 +5,7 @@ extends Node3D
 
 const Pick := preload("res://scripts/engine_pick.gd")  # not the autoload's name: tools run with -s can't see autoloads
 const HEROES := {
-	"Joshua": {"scene": "res://assets/joshua.glb", "ride": "golf", "at": Vector2(8, 16),
+	"Joshua": {"scene": "res://assets/joshua.glb", "ride": "golf", "at": Vector2(-4, 19),
 		"anims": {"idle": "Idle", "walk": "Casual_Walk", "run": "Run_02", "jump": "Regular_Jump", "shoot": "Walk_Forward_While_Shooting_inplace"}},
 	"Brian": {"scene": "res://assets/dad.glb", "at": Vector2(-2668, 1636),
 		"anims": {"idle": "Idle", "walk": "Casual_Walk", "run": "Run_02", "jump": "Regular_Jump", "shoot": "Walk_Forward_While_Shooting_inplace", "anims_from": "res://assets/joshua.glb"}},
@@ -1268,7 +1268,7 @@ func _qa_last(check: Callable) -> void:
 	A._get_in(player, wc)  # not awaited: it is cut short on purpose
 	await get_tree().physics_frame
 	A.booked()
-	for i in 180: await get_tree().physics_frame
+	for i in 3: await get_tree().physics_frame  # the walk notices within one; wait longer and earlier checks' timers fire on freed things
 	A.climb_anyway = false
 	check.call(player.visible and not A.entering and A.car == null and player.global_position.distance_to(by) > 20.0, "booked on the way to a car: he stays on his feet at the station, not pulled back")
 	print("QA ", "FAILED" if has_meta("failed") else "ALL PASS")
@@ -1397,6 +1397,7 @@ func _qa_runner(check: Callable) -> void:
 	A.car = in0
 	if area == "downtown":  # the Orchard Store: walls stop you, E breaks the door and starts the job, the tables can be reached
 		var st = city.store; var was: Dictionary = A.mission
+		check.call(HEROES.values().all(func(hd: Dictionary): return not Geometry2D.is_point_in_polygon(hd.at, st.LOT) and not city.blocked(hd.at)), "nobody starts inside a wall or a locked store")
 		check.call(st != null and st.intact and city.blocked(Vector2(9.0, 3.0)) and city.blocked(Vector2(0.0, 24.0)) and not city.blocked(st.TABLES[0] + Vector2(1.6, 0.0)), "the Orchard Store stands at Howe and Georgia: glass walls, an open floor")
 		var here_was: Vector3 = player.global_position
 		player.global_position = Vector3(st.DOOR.x - 1.2, 0.2, st.DOOR.y); A.mission = {}; A.use()
