@@ -3,6 +3,10 @@
 All the releases, newest first. Every version is tagged on GitHub with builds attached.
 
 ## Unreleased
+New: witnesses. A crime nobody sees costs you nothing. If someone sees it, they get their phone out and call it in, and the stars land when the call ends. Run into them or point a gun at them and they drop the phone. A cruiser that sees you still needs no call, and everybody hears an explosion.
+New: the street has its own life. Every few minutes something happens near you: a fender bender, a traffic stop, a purse snatcher you can run down for $120, a fight over the bike lane, a busker with a crowd.
+New: the feed. People post about what you did, in the corner of the screen and on the pause menu.
+New, in beta: write your own missions. Pause > Your missions. One plain line per step ("drive to Canada Place in 2 minutes", "lose the cops"), using any street, corner, shop or landmark on the map. Copy one and send it to a friend.
 Fix: in the browser, arriving from another town when the list of towns fails to load no longer hits a script error while choosing where to start.
 Fix: a saved game with a cap or garage car colour that isn't a real colour now loads without it.
 New, in the Unreal build's source: shoot from the car in the first cop chase. Look back, left click, and six hits stop the cop car. Not in a packaged build yet.

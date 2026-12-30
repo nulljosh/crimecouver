@@ -383,6 +383,23 @@ func call_card(who: String, line: String) -> void:
 		phone.visible = false
 		if not calls.is_empty(): var c: Array = calls.pop_front(); call_card(c[0], c[1]))
 
+## A post about you, sliding in under the ammo count for 7 s. Phones have no room for it: theirs is on the pause screen.
+var post_box: PanelContainer
+var _post_tw: Tween
+func post_card(who: String, text: String) -> void:
+	if main.touch != null or not hud_on or "--nohud" in OS.get_cmdline_user_args(): return
+	if post_box: post_box.queue_free()
+	if _post_tw and _post_tw.is_valid(): _post_tw.kill()
+	post_box = PanelContainer.new(); var sb := StyleBoxFlat.new(); sb.bg_color = Color(0.04, 0.045, 0.06, 0.82); sb.set_corner_radius_all(10); sb.set_content_margin_all(12); post_box.add_theme_stylebox_override("panel", sb)
+	post_box.set_anchors_preset(Control.PRESET_TOP_RIGHT); post_box.custom_minimum_size.x = 300; post_box.offset_left = -324; post_box.offset_right = -24; post_box.offset_top = 112
+	post_box.mouse_filter = Control.MOUSE_FILTER_IGNORE; post_box.add_child(_post(who, text, 276)); add_child(post_box); post_box.modulate.a = 0.0
+	_post_tw = create_tween(); _post_tw.tween_property(post_box, "modulate:a", 1.0, 0.25); _post_tw.tween_property(post_box, "modulate:a", 0.0, 0.5).set_delay(7.0); _post_tw.tween_callback(post_box.queue_free)
+
+func _post(who: String, text: String, w: float) -> Control:
+	var b := VBoxContainer.new(); b.add_theme_constant_override("separation", 2); b.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(_label(who, 13, Color("#7fb2ff"), HORIZONTAL_ALIGNMENT_LEFT))
+	var l := _label(text, 15, PAPER, HORIZONTAL_ALIGNMENT_LEFT); l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; l.custom_minimum_size.x = w; b.add_child(l); return b
+
 func say(text: String) -> void:
 	if "--nohud" in OS.get_cmdline_user_args(): return  # trailer footage: no radio or pickup toasts
 	toast.text = text; toast.modulate.a = 1
@@ -537,8 +554,12 @@ func pause() -> void:
 	b.add_child(_button("Map", main.open_map))
 	b.add_child(_button("Save game", func(): say("Saved to slot %d" % (main.slot() + 1) if main.save_game() else "Could not save")))
 	b.add_child(_button("Load game", func(): settings(pause, "SAVES")))
+	b.add_child(_button("Your missions (beta)", func(): main.maker.page(pause)))
 	b.add_child(_button("Settings", func(): settings(pause)))
 	b.add_child(_button("Quit to title", main.to_title))
+	if main.action and not main.action.folk.feed.is_empty():  # what people are saying about you
+		v.add_child(_caps("THE FEED", 13, Color("#9aa3ad")))
+		for f in main.action.folk.feed.slice(0, 2 if _size().y < 600.0 else 4): var fc := CenterContainer.new(); fc.add_child(_post(f[0], f[1], minf(420.0, _size().x - 48.0))); v.add_child(fc)
 	_focus_first(b)
 
 func settings(back: Callable, first := "GRAPHICS") -> void:

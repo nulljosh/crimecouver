@@ -78,6 +78,7 @@ var _lib: AnimationLibrary
 var traffic: Node3D            # traffic.gd: moving cars on the street graph
 var auto := {}                # demo inputs: move (Vector2), throttle, steer, shoot (bool), aim (Vector3)
 var D: Node3D                 # damage.gd: dents, fire, explosions, bullet impacts
+var folk: Node3D              # life.gd: witnesses who call the cops, street scenes, the feed
 const MAG := 12  # the pistol's; every gun has its own in WEAPONS
 ## Guns: the pistol you start with, the rest from pickups around the map (loot.gd). 1 to 6 pick one, X cycles.
 const WEAPONS := {
@@ -117,6 +118,7 @@ func _ready() -> void:
 	flash = OmniLight3D.new(); flash.light_color = Color("#ffd27a"); flash.omni_range = 6.0; flash.light_energy = 0.0; add_child(flash)
 	traffic = preload("res://scripts/traffic.gd").new(); add_child(traffic); traffic.setup(self)
 	D = preload("res://scripts/damage.gd").new(); D.action = self; add_child(D)
+	folk = preload("res://scripts/life.gd").new(); folk.main = main; folk.action = self; folk.city = city; add_child(folk)
 	door_snd = AudioStreamPlayer3D.new(); door_snd.stream = load("res://assets/audio/crash.ogg"); door_snd.bus = "SFX"; door_snd.volume_db = -15.0; door_snd.pitch_scale = 0.55; door_snd.unit_size = 4.0; add_child(door_snd)  # a door thunk: the crunch, short and high
 	pick_snd = AudioStreamPlayer3D.new(); pick_snd.stream = load("res://assets/audio/ui_click.ogg"); pick_snd.bus = "SFX"; pick_snd.volume_db = -2.0; pick_snd.pitch_scale = 0.8; add_child(pick_snd)
 	enemy_snd = AudioStreamPlayer3D.new(); enemy_snd.stream = load("res://assets/audio/gunshot.ogg"); enemy_snd.bus = "SFX"; enemy_snd.unit_size = 14.0; enemy_snd.volume_db = -3.0; enemy_snd.pitch_scale = 0.85; enemy_snd.max_polyphony = 4; add_child(enemy_snd)
@@ -126,7 +128,7 @@ func _ready() -> void:
 	var mb := InputEventMouseButton.new(); mb.button_index = MOUSE_BUTTON_LEFT; InputMap.action_add_event("shoot", mb)
 
 func reset() -> void:
-	end_mission(); traffic.clear(); D.clear(); weapon = "pistol"; owned = {"pistol": MAG}; ammo = MAG; reload_t = 0.0
+	end_mission(); traffic.clear(); D.clear(); folk.reset(); weapon = "pistol"; owned = {"pistol": MAG}; ammo = MAG; reload_t = 0.0
 	for p in peds: p.node.queue_free()
 	for c in cars: c.queue_free()
 	for c in cops: c.node.queue_free()
@@ -257,7 +259,7 @@ func who(i: int) -> int:
 
 const CREW := [1, 2, 3]  # Pierce's people (thieves, runners): the hoodie, the bomber, the suit. Never the hi-vis worker, the grandma or the teen
 func add_ped(at: Vector2, role := "") -> Dictionary:
-	var pick := who(CREW[randi() % CREW.size()] if role != "" else randi() % PEDS.size())
+	var pick := who(CREW[randi() % CREW.size()] if role in ["thief", "runner", "snatcher"] else (1 if role == "officer" else randi() % PEDS.size()))
 	var n: Node3D = (load(PEDS[pick]) as PackedScene).instantiate(); add_child(n)
 	n.global_position = Vector3(at.x, 0.0, at.y); n.scale = Vector3.ONE * randf_range(0.92, 1.06)
 	var d := street_dir(at) * (1.0 if randf() < 0.5 else -1.0)
@@ -409,12 +411,11 @@ func _walk(dt: float) -> void:
 					if p.anim and p.anim.has_animation("Walk_Forward_While_Shooting_inplace") and p.anim.current_animation != "Walk_Forward_While_Shooting_inplace": p.anim.play("Walk_Forward_While_Shooting_inplace")
 					fire_at_hero(n.global_position + Vector3(0, 1.35, 0) + d.normalized() * 0.5, 0.3, 6.0)
 			continue
-		if p.role == "runner": _run_off(p, n, dt); continue
+		if p.role in ["runner", "snatcher"]: _run_off(p, n, dt); continue
 		if p.get("react_t", 0.0) > 0.0:
 			p.react_t -= dt
 			if p.react_t <= 0.0:  # done filming or running: walk on
-				var ph = n.get_node_or_null("Phone")
-				if ph: ph.visible = false
+				phone_out(n, false)
 				p.speed = 1.2 + randf() * 0.4
 				if p.anim and p.anim.has_animation("Casual_Walk"): p.anim.play("Casual_Walk")
 		if not car and not entering: _bump(p, n)
@@ -490,8 +491,8 @@ func kill(p: Dictionary, from: Vector3, fling := Vector3.ZERO) -> void:
 	if p.role != "thief":  # armed mission targets shooting at you don't count: VPD calls it self-defence
 		heat += 1  # bodies add up: 1 star, 2 at 3 down, 3 at 6, 4 at 10, 5 at 15
 		var lvl := 1 if heat < 3 else (2 if heat < 6 else (3 if heat < 10 else (4 if heat < 15 else 5)))
-		crime(maxi(0, lvl - wanted)); wanted_t = 0.0
-	react(n.global_position, 25.0, 1.0)
+		react(n.global_position, 25.0, 1.0); folk.seen(lvl, n.global_position); folk.post("kill")
+	else: react(n.global_position, 25.0, 1.0)
 
 ## A body thrown by a car or a blast: a ballistic arc with a tumble, stopped short of walls, then it lands flat.
 func _fly(n: Node3D, v: Vector3) -> void:
@@ -559,7 +560,7 @@ func _die() -> void:
 		l.add_theme_font_override("font", main.ui.big.get_theme_font("font")); l.add_theme_font_size_override("font_size", 120)
 		l.add_theme_color_override("font_color", Color("#e8343a")); l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9)); l.add_theme_constant_override("outline_size", 22)
 		death_fx.add_child(l)
-	main.mark("canucked")
+	main.mark("canucked"); folk.post("canucked")
 	if quick: _respawn(_home(VGH), 100, "CANUCKED", "Vancouver General patched you up. -$100" if main.area == "downtown" else "The ER patched you up. -$100"); return
 	dying = true
 	var h := hero(); main._freeze(true); h.anim.speed_scale = 1.0
@@ -584,7 +585,7 @@ func _home(p: Vector2) -> Vector2: return p if main.area == "downtown" else city
 const VPD := Vector2(269.0, 2013.0)    # 2120 Cambie St, 49.2652, -123.1150
 var book_t := 0.0
 func booked() -> void:
-	book_t = 0.0; _respawn(_home(VPD), 200, "BOOKED", "Released from the station on Cambie. -$200" if main.area == "downtown" else "Released from the local detachment. -$200")
+	book_t = 0.0; folk.post("booked"); _respawn(_home(VPD), 200, "BOOKED", "Released from the station on Cambie. -$200" if main.area == "downtown" else "Released from the local detachment. -$200")
 
 var lives := 0
 func _respawn(where: Vector2, fee: int, title: String, sub: String) -> void:
@@ -625,6 +626,7 @@ func quip(ev: String) -> void:
 ## Walkers near something bad react like people do: most run, some stop and film it on their phone (then walk
 ## on), a few freeze. `scare` 0..1: a death sends everyone, a fender bender only turns a few heads.
 func react(at: Vector3, radius: float, scare: float) -> void:
+	folk.scare(at, radius)
 	for o in peds:
 		if o.dead or o.role != "" or o.get("react_t", 0.0) > 0.0: continue
 		var d: Vector3 = o.node.global_position - at; d.y = 0.0
@@ -636,14 +638,20 @@ func react(at: Vector3, radius: float, scare: float) -> void:
 		elif r < 0.55 * scare + 0.35:  # stop, turn, film it
 			o.speed = 0.0; o.react_t = randf_range(4.0, 7.0); o.node.rotation.y = atan2(-d.x, -d.z)
 			if o.anim and o.anim.has_animation("Idle"): o.anim.play("Idle")
-			if o.node.get_node_or_null("Phone") == null:
-				var ph := MeshInstance3D.new(); ph.name = "Phone"; var pb := BoxMesh.new(); pb.size = Vector3(0.075, 0.15, 0.01)
-				var pm := StandardMaterial3D.new(); pm.albedo_color = Color("#111318"); pm.emission_enabled = true; pm.emission = Color("#9cc8ff"); pm.emission_energy_multiplier = 0.6; pb.material = pm
-				ph.mesh = pb; ph.position = Vector3(0.0, 1.48, 0.32); o.node.add_child(ph)
-			o.node.get_node("Phone").visible = true
+			phone_out(o.node, true)
 		elif r < 0.55 * scare + 0.45:  # freeze
 			o.speed = 0.0; o.react_t = randf_range(2.0, 4.0)
 			if o.anim and o.anim.has_animation("Idle"): o.anim.play("Idle")
+
+## A walker's phone, up in front of them (filming, or calling you in) or away.
+func phone_out(n: Node3D, on: bool) -> void:
+	var ph: MeshInstance3D = n.get_node_or_null("Phone")
+	if ph == null:
+		if not on: return
+		ph = MeshInstance3D.new(); ph.name = "Phone"; var pb := BoxMesh.new(); pb.size = Vector3(0.075, 0.15, 0.01)
+		var pm := StandardMaterial3D.new(); pm.albedo_color = Color("#111318"); pm.emission_enabled = true; pm.emission = Color("#9cc8ff"); pm.emission_energy_multiplier = 0.6; pb.material = pm
+		ph.mesh = pb; ph.position = Vector3(0.0, 1.48, 0.32); n.add_child(ph)
+	ph.visible = on
 
 func shoot() -> void:
 	if cool > 0.0 or reload_t > 0.0: return
@@ -688,7 +696,7 @@ func shoot() -> void:
 			if r.kind == "world" and main.shops: main.shops.shot(r.at)  # a gas pump
 	shot_snd.global_position = muzzle; shot_snd.pitch_scale = randf_range(0.92, 1.08) * (0.7 if W.pellets > 1 or W.get("boom", false) else (1.15 if weapon == "smg" else 1.0)); shot_snd.play()
 	h.pitch = clampf(h.pitch + W.kick, -1.3, 0.9); h.yaw += randf_range(-0.005, 0.005) * (1.0 + W.kick * 40.0); h.shake = maxf(h.shake, 0.08 + W.kick * 2.0)  # kick
-	if not any_ped and wanted == 0: crime(1)  # gunfire downtown gets you noticed
+	if not any_ped and wanted == 0: folk.seen(1, h.global_position, 60.0)  # gunfire downtown gets you noticed, if anyone is there to hear it
 	if ammo == 0: reload()
 
 ## Where a round from `from` along `dir` stops: the nearest of a pedestrian, a car (traffic, parked, cruiser) and the
@@ -771,7 +779,7 @@ func _blast(at: Vector3) -> void:
 	for c in near:
 		if is_instance_valid(c) and c != car and c.global_position.distance_to(at) < 6.5: D.explode(c)
 	if hero().global_position.distance_to(at) < 5.0: hurt(35.0)
-	crime(2)
+	crime(2); folk.post("boom")  # no witness needed: half the city heard that
 	if main.shops: main.shops.blast(at)  # gas pumps go up too
 
 func _tracer(a: Vector3, b: Vector3) -> void:
@@ -840,7 +848,9 @@ func use(quick := false) -> void:
 	h.driving = true
 	engine.play()
 	if car != mission.get("car"): quip("jack")  # before the star, so the jack gets the line
-	if wanted == 0 and car != mission.get("car"): crime(1)  # it's not your car (a star at most: jacking doesn't stack)
+	if car != mission.get("car"):  # it's not your car (a star at most: jacking doesn't stack), and the driver you pulled out has a phone
+		folk.post("jack")
+		if wanted == 0: folk.seen(1, car.global_position)
 
 ## A car with a wall at its nose and its tail can't move. Take one and it comes out onto the nearest lane, pointing the
 ## way it faced, in the first free gap.
@@ -993,6 +1003,7 @@ func _crash(other: Node3D, at: Vector3, dir3: Vector3, sp: float) -> void:
 	var dmg := maxf(3.0, (sp - 8.0) * 1.7)   # 20 m/s: about 20; three hard ones set it smoking, five burn it
 	D.hit(car, at, -dir3, dmg * 0.8); D.hit(other, at, dir3, dmg); D.crunch(at, sp)
 	if sp > 8.0: crime(0)
+	if sp > 16.0: folk.post("crash")
 	if sp > 6.0: react(at, 30.0, clampf((sp - 6.0) / 14.0, 0.0, 0.6))  # a fender bender draws phones; a big one sends people running
 
 ## A parked or knocked car (not yours) your bumper is moving into, or null. Backing out of an overlap is always allowed.
@@ -1086,7 +1097,7 @@ func _police(dt: float) -> void:
 		wanted_t = maxf(0.0, wanted_t + (dt if searching else -2.0 * dt))  # a glimpse costs you twice its length, not the whole countdown
 		if wanted_t > 20.0:
 			wanted -= 1; wanted_t = 0.0
-			if wanted == 0: quip("lost")
+			if wanted == 0: quip("lost"); folk.post("lost")
 	if wanted == 0: heat = 0
 	_roadblocks(dt)
 
@@ -1617,7 +1628,7 @@ func _enter(i: int) -> void:
 		var pay: int = mission.def.get("reward", 0); main.cash += pay
 		for m in mission.markers: m.queue_free()
 		mission.markers = []
-		hero().cine_t = 3.5; main.mark("passed")  # the camera swings round the hero while the banner is up
+		folk.post("passed"); hero().cine_t = 3.5; main.mark("passed")  # the camera swings round the hero while the banner is up
 		if mission.id != "" and not mission.id in done: done.append(mission.id)
 		if mission.def.has("epilogue"): epilogue = mission.def.epilogue.duplicate(); main.mark("epilogue")
 		# the results line: time on the job (retries included), retries, and where the story stands
@@ -2022,7 +2033,7 @@ func _physics_process(dt: float) -> void:
 	if Input.is_action_just_pressed("reload"): reload()
 	if Input.is_action_pressed("shoot") and (Input.mouse_mode == Input.MOUSE_MODE_CAPTURED or (Engine.get_meta("touch", false) or Engine.get_meta("pad", false))) or auto.get("shoot", false): shoot()
 	if auto.get("use", false): auto.erase("use"); use()
-	_police(dt)
+	_police(dt); folk.tick(dt)
 	_mission(dt)
 
 ## The safety net under the car bodies (solid()): the capsule (0.35 m) stops at a car's box on its own, but a car

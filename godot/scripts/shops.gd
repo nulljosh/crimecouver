@@ -447,7 +447,7 @@ func _rob_end() -> void:
 	main.cash += got
 	if got > 0: action.wanted = maxi(action.wanted, 3 if big else 2); action.wanted_t = 0.0
 	action._say("+%s" % main.ui.dollars(got), "Now get out of there.")
-	main.mark("robbed"); _show()
+	main.mark("robbed"); action.folk.post("rob"); _show()
 
 func _kerb(p: Vector2) -> Vector2:
 	if _kerbs.is_empty():  # by 50 m cell: this is asked for every shop, and there are 80,000 kerb spots downtown

@@ -49,6 +49,7 @@ var map: Control   # radar + big map (minimap.gd)
 var props: Node3D  # props.gd: trees, lamps, signals, hydrants, signs
 var cash := 0      # dollars: mission rewards, saved with the game
 var armour := 0.0  # body armour from the gun store: soaks damage before health
+var maker: Node    # maker.gd: missions players write in plain lines (beta)
 var shops: Node3D  # shops.gd: gun store, respray, cash drops (town maps only)
 var net: Node3D    # net.gd: other players, when Play online is on
 var outfits := {}  # hero -> cap colour bought at a clothes store ("" = bare head)
@@ -117,6 +118,7 @@ func _ready() -> void:
 		shops = preload("res://scripts/shops.gd").new(); shops.main = self; shops.action = action; shops.city = city; add_child(shops); shops.build(map_data.get("pois", []))
 	print("boot loot ", Time.get_ticks_msec() - t0, " ms")
 	map = preload("res://scripts/minimap.gd").new(); ui.add_child(map); ui.move_child(map, 0); map.build(map_data, self)
+	maker = preload("res://scripts/maker.gd").new(); maker.main = self; add_child(maker); maker.build(map_data)
 	print("boot map ", Time.get_ticks_msec() - t0, " ms")
 	net = preload("res://scripts/net.gd").new(); net.main = self; add_child(net)
 	pad = preload("res://scripts/pad.gd").new(); pad.main = self; add_child(pad)
@@ -1059,6 +1061,8 @@ func _qa(dt: float) -> void:
 		_qa_shore(check)
 		_qa_damage(check)
 		_qa_police(check)
+		_qa_life(check)
+		_qa_maker(check)
 		_qa_stores(check)
 		_qa_online(check)
 		_qa_pad(check)
@@ -1893,6 +1897,30 @@ func _shops_demo(dt: float, check: Callable) -> void:
 		check.call(has_meta("sprayed"), "the respray happened")
 		print("QA ", "FAILED" if has_meta("failed") else "ALL PASS"); get_tree().quit(1 if has_meta("failed") else 0)
 
+## The --life reel: each street scene from a few metres off (9 s each), then a shot in the air, a witness and a star.
+func _life_demo(dt: float, check: Callable) -> void:
+	var A: Node3D = action; var L: Node3D = A.folk; var k: int = get_meta("life_demo"); var t: float = float(get_meta("life_t", 99.0)) + dt
+	var look: Vector3 = get_meta("life_at", Vector3.ZERO)
+	if k < L.SCENES.size() or (k == L.SCENES.size() and t < 9.0):
+		if t > 9.0:
+			if L.stage(L.SCENES[k]):
+				var d: Vector2 = A.street_dir(L.scene.at); var at: Vector2 = L.scene.at; look = Vector3(at.x, 1.3, at.y); var best := at - d * 8.0
+				for a in 24:  # stand where nothing is in the way
+					var q: Vector2 = at + Vector2.from_angle(a * TAU / 24.0) * 7.0
+					if not city.blocked(q) and not A.in_car(q) and A.sees(Vector3(q.x, 0, q.y), look) and city.road_dist(q, 6.0) < 5.0: best = q; break
+				player.global_position = Vector3(best.x, 0.3, best.y); player.velocity = Vector3.ZERO; t = 0.0; set_meta("life_at", look); mark("life_" + L.SCENES[k]); set_meta("life_demo", k + 1); set_meta("life_tries", 0)
+			else:
+				set_meta("life_tries", int(get_meta("life_tries", 0)) + 1)
+				if get_meta("life_tries") > 60: check.call(false, "no room to stage " + L.SCENES[k]); set_meta("life_demo", k + 1)
+	elif not has_meta("life_call"):
+		L._wrap(); set_meta("life_call", true); t = 0.0; A.wanted = 0
+		var me: Vector2 = A.here(); var d2: Vector2 = A.street_dir(me); var w: Dictionary = A.add_ped(me + d2 * 9.0); look = w.node.global_position + Vector3(0, 1.3, 0); set_meta("life_at", look)
+		L.seen(1, player.global_position); L.post("kill")
+	elif t > 10.0:
+		check.call(A.wanted >= 1, "the witness got through: %d star" % A.wanted); print("QA ", "FAILED" if has_meta("failed") else "ALL PASS"); get_tree().quit(1 if has_meta("failed") else 0)
+	set_meta("life_t", t)
+	var to := look - player.global_position; player.yaw = atan2(-to.x, -to.z) + 0.22; player.pitch = -0.12
+
 func _crash_demo(dt: float, check: Callable) -> void:
 	var A: Node3D = action; var D: Node3D = A.D; var T: Node3D = A.traffic; var t := demo_t
 	if not has_meta("x"):
@@ -2021,6 +2049,68 @@ func _qa_police(check: Callable) -> void:
 		A.cops.clear(); player.global_position = home3
 	check.call(los == [true, false], "a cruiser round a building can't see you: the stars count down; in plain view they hold (%s, %d road spots)" % [str(los), road_spots.size()])
 	A.wanted = 0; health = 100.0
+
+## Missions written in plain lines (maker.gd).
+func _qa_maker(check: Callable) -> void:
+	var A: Node3D = action; var M: Node = maker; A.end_mission(); A.wanted = 0
+	for t in M.SAMPLES:
+		var got: Dictionary = M.parse(M.SAMPLES[t]); var ok := true
+		for k in got.def.places: ok = ok and absf(got.def.places[k][0]) < 4000.0 and absf(got.def.places[k][1]) < 4000.0
+		check.call(got.errors.is_empty() and ok and got.def.steps.size() >= 4, "the sample mission %s reads (%d steps%s)" % [t, got.def.steps.size(), "" if got.errors.is_empty() else ", " + str(got.errors)])
+	var every: Dictionary = M.parse(M.HELP.split("at night")[0]); var kinds: Array = every.def.steps.map(func(s): return s.type)
+	check.call(every.errors.is_empty() and ["steal", "drive_to", "walk_to", "kill", "chase", "foot_chase", "pickup", "stars", "lose_stars", "hold"].all(func(k): return k in kinds), "every line the help shows works (%s)" % str(every.errors))
+	check.call(M.find("Robson and Granville").distance_to(M.find("Granville station")) < 400.0 and M.find("Canada Place").distance_to(Vector2(552, -612)) < 150.0, "corners, stations and landmarks land where they are (Robson and Granville %s)" % M.find("Robson and Granville").round())
+	var bad: Dictionary = M.parse("steal a car\ndrive to Canda Place\nfly to the moon")
+	check.call(bad.errors.size() == 2 and "Line 2" in bad.errors[0] and "Canada Place" in bad.errors[0] and "Line 3" in bad.errors[1], "a line it can't read says which and why (%s)" % " ".join(bad.errors))
+	check.call(M.slug("../../save") == "save" and M.parse("pays $999999\nsteal a car").def.reward == M.MAX_PAY, "a mission's name can't leave its folder, and pay is capped")
+	var had: int = cash; var e: Array = M.play("title: QA\nMom: Hello.\nwait 1 second\nget 1 star\nlose the cops\npays $300\nending: Done.")
+	for k in 12: A._mission(0.1)
+	var starred: bool = A.wanted == 1; A.wanted = 0; A._mission(0.1); A._mission(0.1)
+	check.call(e.is_empty() and starred and A.mission.get("passed", false) and cash == had + 300 and not "QA" in str(A.done), "a mission you wrote plays start to finish and pays (%s)" % str(e))
+	M.stop(); A.end_mission(); A.wanted = 0; A.banner_t = 0.0; ui.hang_up()
+	var was_mode: String = ui.mode; M.page(ui.clear); var eds: Array = ui.find_children("*", "TextEdit", true, false)
+	check.call(eds.size() == 1 and ui.mode == "maker", "the mission page opens with an editor"); ui.clear(); ui.mode = was_mode
+
+## Witnesses, street scenes and the feed (life.gd).
+func _qa_life(check: Callable) -> void:
+	var A: Node3D = action; var L: Node3D = A.folk; var home: Vector3 = player.global_position
+	L.reset(); A.wanted = 0; A.heat = 0; A.end_mission()
+	for p in A.peds.duplicate(): A.peds.erase(p); p.node.queue_free()
+	var at := Vector2.INF; var by := Vector2.INF  # a street spot with room for a witness 12 m off in plain view
+	for q: Vector2 in city.road_points_near(A.here(), 250.0):
+		var d: Vector2 = A.street_dir(q)
+		if not city.blocked(q) and not city.blocked(q + d * 12.0) and A.sees(Vector3(q.x, 0, q.y), Vector3(q.x + d.x * 12.0, 0, q.y + d.y * 12.0)): at = q; by = q + d * 12.0; break
+	player.global_position = Vector3(at.x, home.y, at.y); var here3: Vector3 = player.global_position
+	L.seen(1, here3); for k in 80: L._call_tick(0.1)
+	check.call(A.wanted == 0 and L.calling.is_empty(), "a crime nobody sees costs no stars")
+	var w: Dictionary = A.add_ped(by); L.seen(1, here3)
+	var ringing: bool = not L.calling.is_empty() and L.calling.p == w and A.wanted == 0 and w.node.get_node("Phone").visible
+	for k in 30: L._call_tick(0.1)
+	var held: bool = A.wanted == 0
+	for k in 40: L._call_tick(0.1)
+	check.call(ringing and held and A.wanted == 1 and L.calling.is_empty(), "a witness phones it in and the star lands when the call ends (%d)" % A.wanted)
+	A.wanted = 0; L.seen(2, here3); w["bump_t"] = 0.6; L._call_tick(0.1); for k in 80: L._call_tick(0.1)
+	check.call(A.wanted == 0 and w.speed > 4.0, "run into the caller and they drop the phone and run: no stars")
+	A.wanted = 0; w.react_t = 0.0; w.bump_t = 0.0; L.seen(1, here3); A.kill(w, here3); L._call_tick(0.1)
+	check.call(L.calling.is_empty() and A.wanted == 0, "a caller who goes down never finishes the call")
+	A.heat = 0; var cop: Dictionary = A._cruiser(by); A.cops.append(cop); L.seen(1, here3)
+	check.call(A.wanted == 1, "a cruiser that sees it needs no phone call")
+	A.cops.clear(); cop.node.queue_free(); A.wanted = 0; A.heat = 0
+	var ran := []; var spoke := 0
+	for kind in L.SCENES:
+		if not L.stage(kind): continue
+		ran.append(kind); var n0: int = L.scene.cast.size()
+		for k in 8: L._scene_tick(0.1)
+		if not L.scene.is_empty() and L.scene.cast.any(func(p): return p.node.get_node_or_null("Say") != null): spoke += 1
+		if kind == "snatch":
+			var c0: int = cash; player.global_position = L.scene.thief.node.global_position; L._scene_tick(0.1)
+			check.call(cash == c0 + 120 and not L.scene.has("thief"), "run down a purse snatcher and you get $120")
+			player.global_position = here3
+		L._wrap(); check.call(n0 >= 2 and A.peds.all(func(p): return p.role != "scene"), "%s: %d people, and they walk on after" % [kind, n0])
+	check.call(ran.size() == L.SCENES.size() and spoke == ran.size(), "every street scene plays, with lines (%s)" % ", ".join(ran))
+	L.feed.clear(); L._said.clear(); for k in L.POSTS: L.post(k); L.post(k)
+	check.call(L.feed.size() == 12 and L.feed.all(func(f): return not "{" in f[1]), "people post about you (%s: %s)" % L.feed[0])
+	L.feed.clear(); L.reset(); A.wanted = 0; A.banner_t = 0.0; player.global_position = home
 
 # --- the Lower Mainland: one map per area, handed off at the edges ---------------------------------------
 
@@ -2582,8 +2672,9 @@ func _demo(dt: float) -> void:
 		if action.mission.is_empty(): action.start_mission()
 		if "--crash" in OS.get_cmdline_user_args(): action.end_mission(); set_meta("crash", true)
 		if "--shops" in OS.get_cmdline_user_args() and shops: action.end_mission(); set_meta("shops_demo", true)
+		if "--life" in OS.get_cmdline_user_args(): action.end_mission(); set_meta("life_demo", 0)
 		set_meta("p0", player.global_position)
-		check.call(who == as_who and (has_meta("crash") or has_meta("shops_demo") or not action.mission.is_empty()), "the mission starts as %s" % as_who)
+		check.call(who == as_who and (has_meta("crash") or has_meta("shops_demo") or has_meta("life_demo") or not action.mission.is_empty()), "the mission starts as %s" % as_who)
 		if not action.mission.is_empty() and action.mission.def.has("car"):
 			set_meta("intro_who", as_who)
 		return
@@ -2595,6 +2686,7 @@ func _demo(dt: float) -> void:
 	if "--police" in OS.get_cmdline_user_args() and action.car and not has_meta("heat_on"): set_meta("heat_on", true); action.wanted = 4; mark("police")  # trailer: a 4-star chase
 	if has_meta("crash"): _crash_demo(dt, check); return
 	if has_meta("shops_demo"): _shops_demo(dt, check); return
+	if has_meta("life_demo"): _life_demo(dt, check); return
 	if "--cross" in OS.get_cmdline_user_args():  # heroes in different towns: Tab loads the other town and back
 		if demo_t < 1.0 or switching: return
 		match int(get_meta("x_step", 0)):
