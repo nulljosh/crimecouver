@@ -29,6 +29,7 @@ var inv := false            # invert look up/down
 var base_fov := 70.0
 var arm_len := ARM          # camera distance on foot (settings, mouse wheel)
 var look_t := 99.0          # seconds since the mouse last moved the camera
+var punch_t := 0.0
 var aiming := false         # right mouse, Q, or any shot: over the shoulder, tighter view, he faces where you look
 var pad_aim := false        # a controller's left trigger is down (pad.gd)
 var aim_lock := false       # Q toggles aiming (a Magic Mouse can't hold right and click left at once)
@@ -127,6 +128,7 @@ func wear(scene: PackedScene, anims: Dictionary) -> void:
 						for kk in a.track_get_key_count(ti):
 							var v: Vector3 = a.track_get_key_value(ti, kk); a.track_set_key_value(ti, kk, Vector3(y0.x, v.y, y0.z))
 		anim.speed_scale = 1.0
+		if skel: _stand()
 		_play("idle")
 		anim.advance(0.0)
 	if map.has("hat"): _hat(Color(map.hat))
@@ -352,6 +354,27 @@ func _arm_fix() -> void:
 		var ca: int = B.call(["Bip01 %s Calf" % o, ("Right" if s[1] == "Left" else "Left") + "Leg"])
 		if up >= 0 and fore >= 0 and th >= 0 and ca >= 0: fix.arms.append([up, fore, th, ca])
 
+## The rig's "Idle" is a boxer's guard, one foot half a metre ahead: it read as walking on the spot. Standing is the
+## walk clip's arms and back held still over the bind pose's legs, with a slow breath.
+const STAND_AT := 0.25  # the point in the walk where the arms hang closest to even
+func _stand() -> void:
+	if not anim.has_animation(map.get("walk", "")): return
+	var walk := anim.get_animation(map.walk); var at: float = walk.length * STAND_AT
+	var a := Animation.new(); a.length = 4.0; a.loop_mode = Animation.LOOP_LINEAR
+	for ti in walk.get_track_count():
+		var path := walk.track_get_path(ti); var bone := skel.find_bone(path.get_concatenated_subnames()); var kind := walk.track_get_type(ti)
+		if bone < 0 or not kind in [Animation.TYPE_ROTATION_3D, Animation.TYPE_POSITION_3D]: continue
+		var n := skel.get_bone_name(bone); var legs := n.contains("Leg") or n.contains("Foot") or n.contains("Toe") or n == "Hips"
+		var t := a.add_track(kind); a.track_set_path(t, path)
+		if kind == Animation.TYPE_POSITION_3D:
+			a.position_track_insert_key(t, 0.0, skel.get_bone_rest(bone).origin if n == "Hips" else walk.position_track_interpolate(ti, at))
+			continue
+		var q: Quaternion = skel.get_bone_rest(bone).basis.get_rotation_quaternion() if legs else walk.rotation_track_interpolate(ti, at)
+		a.rotation_track_insert_key(t, 0.0, q)
+		if n.begins_with("Spine") and not n.ends_with("0"): a.rotation_track_insert_key(t, 2.0, q * Quaternion(Vector3.RIGHT, 0.012))
+	anim.get_animation_library("").add_animation("Stand", a)
+	map = map.duplicate(); map.idle = "Stand"
+
 func _play(k: String, speed := 1.0) -> void:
 	if not anim: return
 	var n: String = map.get(k, map.get("walk", ""))
@@ -412,7 +435,8 @@ func _physics_process(dt: float) -> void:
 	if shoot_t > 0.0: shoot_t -= dt
 	elif model and aiming: model.rotation.y = lerp_angle(model.rotation.y, yaw + PI + turn, 15.0 * dt)  # strafe facing the crosshair
 	elif model and dir.length() > 0.1: model.rotation.y = lerp_angle(model.rotation.y, atan2(dir.x, dir.z) + turn, 10.0 * dt)
-	if air_t > 0.2 and map.has("jump"): _play("jump")
+	if punch_t > 0.0: punch_t -= dt  # the jab plays out
+	elif air_t > 0.2 and map.has("jump"): _play("jump")
 	elif moving:
 		var fast := flat.length() > WALK + 0.5
 		# clips are authored at a pace; scale them to the real ground speed so feet don't skate

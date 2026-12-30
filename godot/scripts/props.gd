@@ -215,7 +215,7 @@ func build(city: Node) -> void:
 		n += c.trees.size() + c.lamps.size()
 	if city.origin.is_equal_approx(Vector2(49.2833, -123.1187)): _landmarks()  # downtown's towers sit in downtown's coordinates
 	_mountains(); _sky_life()
-	font = load("res://assets/Seawall.ttf")
+	font = load("res://assets/SeawallText.ttf")  # shop signs in the text face, not the tall logo type
 	for i2 in 36:
 		var l := Label3D.new(); l.font = font; l.font_size = 72; l.pixel_size = 0.011; l.outline_size = 18; l.outline_modulate = Color(0, 0, 0, 0.9)
 		l.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y; l.visible = false; add_child(l); signs.append(l)

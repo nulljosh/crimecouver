@@ -133,6 +133,7 @@ func _ready() -> void:
 		await web.start()
 		if web.play and handoff.is_empty(): web.straight_in(); return
 	if not handoff.is_empty(): _from_handoff(); return
+	if "--play" in OS.get_cmdline_user_args(): _play_now(); return  # straight into the game, no intro or menu
 	_dusk(true); state = "intro"; print("boot intro ", Time.get_ticks_msec() - t0, " ms")
 	await get_tree().process_frame; await get_tree().process_frame  # let the long post-load frame pass, or the opening's tweens jump to the end
 	if state == "intro": ui.intro()
@@ -399,6 +400,16 @@ func open_map() -> void:
 
 func close_map() -> void:
 	map.show_full(false); ui.hud.visible = true; ui.hud.modulate.a = 0.0; ui.money.visible = false; resume()
+
+## `-- --play`: straight into the last save. `--mission <id>` also switches to its hero and starts that job.
+func _play_now() -> void:
+	continue_game()
+	var ua := OS.get_cmdline_user_args(); var i := ua.find("--mission")
+	if i < 0 or not action.MISSIONS.has(ua[i + 1]): return
+	var h: String = action.MISSIONS[ua[i + 1]].get("hero", "")
+	await get_tree().create_timer(1.0).timeout
+	if h != who: await switch_to(h); await get_tree().create_timer(0.5).timeout
+	action.end_mission(); action.start_mission(ua[i + 1])
 
 func resume() -> void:
 	ui.clear(); state = "play"; _freeze(false); _grab()
@@ -691,12 +702,12 @@ const TUTORIAL_TOUCH := [
 
 ## And on a controller.
 const TUTORIAL_PAD := [
-	["WALK", "Left stick to walk, hold {A} to run. Running uses stamina, the yellow bar."],
-	["LOOK AND SHOOT", "Right stick to look. Hold {LT} to aim, {RT} to shoot. {LB} and {RB} change guns."],
+	["WALK", "Left stick to walk, click L3 to sprint. Sprinting uses stamina, the yellow bar."],
+	["LOOK AND SHOOT", "Right stick to look. Hold {LT} to aim, {RT} to shoot. {LB} changes guns, {X} punches."],
 	["GET A CAR", "Walk up to a car and press {Y}. Press {Y} again to get out."],
-	["DRIVE", "{RT} for gas, {LT} to brake, left stick to steer. Left and right on the D-pad change the station."],
+	["DRIVE", "{RT} for gas, {LT} to brake, left stick to steer, {A} for the handbrake."],
 	["THE MAP", "{View} opens the map: left stick to move, {LT} and {RT} to zoom, {A} sets a waypoint."],
-	["STAY ALIVE", "Blue rings are guns, green rings are food. Up on the D-pad switches hero, {Menu} pauses. Welcome to Vancouver."]]
+	["STAY ALIVE", "Blue rings are guns, green rings are food. Hold right on the D-pad, then {A}, to switch hero. {Menu} pauses. Welcome to Vancouver."]]
 
 func tutorial_cards() -> Array:
 	if pad and pad.on: return TUTORIAL_PAD.map(func(c): return [c[0], pad.names(c[1])])
@@ -1532,15 +1543,28 @@ func _qa_pad(check: Callable) -> void:
 	var bare: Array = ["run", "jump", "reload", "use", "look_back", "map", "ui_accept", "ui_cancel"].filter(func(a): return not held.call(a))
 	check.call(bare.is_empty() and not pad.on, "every action has a controller button, and keys are named until he touches one (missing: %s)" % str(bare))
 	var keys_say: String = pad.prompt("Steal a car (E)"); pad._switch(true)
-	check.call(keys_say == "Steal a car (E)" and pad.prompt("Steal a car (E)") == "Steal a car (Y)" and "RT" in tutorial_cards()[1][1] and ui.controls_rows()[0][1] == "Left stick", "touching the controller changes the prompts, tutorial and controls page to its buttons")
+	check.call(keys_say == "Steal a car (E)" and pad.prompt("Steal a car (E)") == "Steal a car (%s)" % pad.glyph("Y") and pad.glyph("RT") in tutorial_cards()[1][1] and ui.controls_rows()[0][1] == "Left stick", "touching the controller changes the prompts, tutorial and controls page to its buttons")
 	var A := action; var car0 = A.car; var yaw0: float = player.yaw; var pitch0: float = player.pitch; var N := Vector2.ZERO
 	A.car = null; pad.tick(0.1, Vector2(0.5, -1), Vector2(1, 0), 1.0, 1.0, false)
 	check.call(Input.get_action_strength("forward") > 0.9 and absf(Input.get_action_strength("right") - 0.5) < 0.01 and Input.is_action_pressed("shoot") and player.pad_aim and player.yaw < yaw0 - 0.1, "on foot the sticks walk and look, the triggers aim and shoot")
 	A.car = Node3D.new(); pad.tick(0.1, Vector2(-1, -1), N, 0.0, 0.7, false)
 	var gas := Input.get_action_strength("forward"); var aimed: bool = player.pad_aim; var shot0 := Input.is_action_pressed("shoot"); pad.tick(0.1, N, N, 0.6, 0.0, true)
-	check.call(absf(gas - 0.7) < 0.01 and not aimed and not shot0 and Input.get_action_strength("back") > 0.5 and Input.get_action_strength("forward") == 0.0 and Input.is_action_pressed("shoot"), "in a car the triggers are gas and brake and LB shoots (gas %.2f)" % gas)
+	check.call(absf(gas - 0.7) < 0.01 and not aimed and not shot0 and Input.get_action_strength("back") > 0.5 and Input.get_action_strength("forward") == 0.0 and Input.is_action_pressed("shoot"), "in a car the triggers are gas and brake and RB shoots (gas %.2f)" % gas)
 	A.car.free(); A.car = car0; player.yaw = yaw0; player.pitch = pitch0; pad._let_go()
 	check.call(not Input.is_action_pressed("forward") and not Input.is_action_pressed("back") and not Input.is_action_pressed("shoot") and not player.pad_aim, "letting go lets go of everything")
+	var drift := Vector2(-0.78, 0.02); var seen: Vector2 = pad.settle(0, drift, 0.1)
+	for k in 30: seen = pad.settle(0, drift, 0.1)
+	var pushed: Vector2 = pad.settle(0, Vector2(0, -1), 0.1); var back_again: Vector2 = pad.settle(0, drift, 0.1)
+	for k in 30: pad.settle(0, Vector2.ZERO, 0.1)
+	check.call(seen == Vector2.ZERO and pushed == Vector2(0, -1) and back_again == Vector2.ZERO and pad.rest[0] == Vector2.ZERO, "a drifting stick is ignored until it is really pushed")
+	pad.button(JOY_BUTTON_LEFT_STICK); var sp1: bool = pad.sprint; pad.button(JOY_BUTTON_LEFT_STICK)
+	pad.button(JOY_BUTTON_DPAD_RIGHT); var held_right: bool = pad.partner; var up_ev := InputEventJoypadButton.new(); up_ev.button_index = JOY_BUTTON_DPAD_RIGHT; pad._input(up_ev)
+	check.call(sp1 and not pad.sprint and held_right and not pad.partner, "L3 toggles the sprint, and D-pad right offers a hero only while it is held")
+	check.call(player.anim.has_animation("Stand") and player.map.idle == "Stand", "standing still is a stand, not the boxer's guard")
+	var heard := {}
+	for w in action.ORDER: heard[action.shot_snds[w].resource_path] = true
+	check.call(heard.size() == action.ORDER.size() and action.shot_snds.reload.get_length() > 0.5 and action.D.wall_snd.stream != null and action.D.body_snd.stream != null, "every gun has its own report, and rounds are heard where they land")
+	player.punch_t = 0.0; pad.button(JOY_BUTTON_X); check.call(player.punch_t > 0.0 and player.anim.current_animation == "Right_Jab_from_Guard", "Square punches"); player.punch_t = 0.0
 	pad.button(JOY_BUTTON_START); var p1 := state; pad.button(JOY_BUTTON_START); check.call(p1 == "pause" and state == "play", "Menu pauses and carries on")
 	var way0: Vector2 = map.waypoint; map.waypoint = Vector2.INF; open_map(); pad.tick(0.5, Vector2(1, 0), N, 0.0, 0.0, false); var over: Vector2 = A.here() + map.pan; var z0: float = map.zoom; pad.tick(0.2, N, N, 0.0, 1.0, false); pad.button(JOY_BUTTON_A)
 	check.call(map.pan.x > 50.0 and map.zoom < z0 and map.waypoint.distance_to(over) < 1.0, "on the map the stick moves, RT zooms in and A drops a waypoint on the crosshair")
@@ -2172,7 +2196,7 @@ func _qa_maker(check: Callable) -> void:
 	var had: int = cash; var e: Array = M.play("title: QA\nMom: Hello.\nwait 1 second\nget 1 star\nlose the cops\npays $300\nending: Done.")
 	for k in 12: A._mission(0.1)
 	var starred: bool = A.wanted == 1; A.wanted = 0; A._mission(0.1); A._mission(0.1)
-	check.call(e.is_empty() and starred and A.mission.get("passed", false) and cash == had + 300 and not "QA" in str(A.done), "a mission you wrote plays start to finish and pays (%s)" % str(e))
+	check.call(e.is_empty() and starred and A.mission.get("passed", false) and cash == had + 300 and not "QA" in str(A.done), "a mission you wrote plays start to finish and pays (%s, starred %s, passed %s, paid $%d)" % [str(e), starred, A.mission.get("passed", false), cash - had])
 	M.stop(); A.end_mission(); A.wanted = 0; A.banner_t = 0.0; ui.hang_up()
 	var was_mode: String = ui.mode; M.page(ui.clear); var eds: Array = ui.find_children("*", "TextEdit", true, false)
 	check.call(eds.size() == 1 and ui.mode == "maker", "the mission page opens with an editor"); ui.clear(); ui.mode = was_mode

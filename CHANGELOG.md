@@ -10,6 +10,10 @@ New: parking lots have painted stalls with cars parked in them, in every town.
 New: the False Creek boat has a real hull, a windscreen and seats. It was a box.
 Fixed: trees grew out of the bridges.
 New: the app icon.
+Better: every gun has its own sound, with the street throwing it back, plus reload, punch, car door and bullet hits.
+Better: the controller follows the GTA VI layout, and a stick that drifts no longer walks the hero on its own.
+New: two jobs. Ben holds up a liquor store on Howe, and Joshua lifts a developer's phone at a club on Granville.
+Better: Joshua's body keeps its shape when he aims, and the big banner lettering and floating shop names are gone.
 New: the sun flares in the lens when you look toward it, and a low sun hangs in the air.
 New: crashes have weight. Clip a corner and the car spins, a van shrugs off more than a sedan, and one car can knock into the next.
 New: real shops in twelve more towns, from Surrey to Chilliwack. The big burger and coffee places have tall signs by the road.

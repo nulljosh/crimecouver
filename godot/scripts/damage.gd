@@ -16,9 +16,13 @@ var casings := 0           # brass thrown so far (QA)
 var crash_snd: AudioStreamPlayer3D
 var boom_snd: AudioStreamPlayer3D
 var tink_snd: AudioStreamPlayer3D
+var wall_snd: AudioStreamPlayer3D
+var body_snd: AudioStreamPlayer3D
+var ricochet_snd: AudioStreamPlayer3D
 
 func _ready() -> void:
 	crash_snd = _snd("crash", 16.0, 0.0); boom_snd = _snd("boom", 30.0, 3.0); tink_snd = _snd("tink", 8.0, -6.0)
+	wall_snd = _snd("hit_wall", 8.0, -4.0); body_snd = _snd("hit_body", 6.0, -2.0); ricochet_snd = _snd("ricochet", 9.0, -8.0)
 	crash_snd.max_polyphony = 3; tink_snd.max_polyphony = 4
 
 func _snd(name: String, unit: float, db: float) -> AudioStreamPlayer3D:
@@ -264,8 +268,12 @@ func impact(at: Vector3, normal: Vector3, what: String, n: Node3D = null) -> voi
 			tink_snd.global_position = at; tink_snd.pitch_scale = randf_range(0.85, 1.2); tink_snd.play()
 			burst(at, Color(1.0, 0.85, 0.5), 8, 5.0, 0.25, 0.06)
 			hit(n, at, -normal, 8.0)
-		"ped": burst(at, Color(0.45, 0.04, 0.05, 0.9), 10, 2.5, 0.45, 0.09)
+		"ped":
+			body_snd.global_position = at; body_snd.pitch_scale = randf_range(0.9, 1.1); body_snd.play()
+			burst(at, Color(0.45, 0.04, 0.05, 0.9), 10, 2.5, 0.45, 0.09)
 		_:
+			var s := ricochet_snd if randf() < 0.18 else wall_snd  # now and then one sings off
+			s.global_position = at; s.pitch_scale = randf_range(0.85, 1.15); s.play()
 			burst(at + normal * 0.05, Color(0.7, 0.68, 0.64, 0.8), 9, 2.5, 0.6, 0.12, 4.0)
 			_hole(at, normal)
 

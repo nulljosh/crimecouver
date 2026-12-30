@@ -53,6 +53,8 @@ var park_spots: Array = []
 var _kept: Array = []         # the street's models, held so the last one leaving never means a read from disk mid-play
 var towed := 0                # cars towed off the carriageway (_populate)
 var shot_snd: AudioStreamPlayer3D
+var shot_snds := {}  # one report per gun (tools/make_gun_audio.py)
+var gun_snd: AudioStreamPlayer3D  # reload, dry click and punch, on the hero
 var engine: AudioStreamPlayer3D
 var squeal_snd: AudioStreamPlayer
 var wind_snd: AudioStreamPlayer
@@ -125,7 +127,9 @@ func _ready() -> void:
 	if not OS.has_feature("web"):  # behind the loading card (a phone browser is short of memory: there they load as they come)
 		for path in PEDS + [CAR, ANIMS] + BODIES.values().map(func(b): return b[0]):
 			if ResourceLoader.exists(path): _kept.append(load(path))
-	shot_snd = AudioStreamPlayer3D.new(); shot_snd.stream = load("res://assets/audio/gunshot.ogg"); shot_snd.bus = "SFX"; shot_snd.unit_size = 12.0; shot_snd.max_polyphony = 4; add_child(shot_snd)
+	for w in ORDER + ["reload", "empty", "punch"]: shot_snds[w] = load("res://assets/audio/%s%s.ogg" % ["shot_" if w in ORDER else "", w])
+	shot_snd = AudioStreamPlayer3D.new(); shot_snd.stream = shot_snds.pistol; shot_snd.bus = "SFX"; shot_snd.unit_size = 12.0; shot_snd.max_polyphony = 6; add_child(shot_snd)
+	gun_snd = AudioStreamPlayer3D.new(); gun_snd.bus = "SFX"; gun_snd.unit_size = 6.0; gun_snd.max_polyphony = 2; add_child(gun_snd)
 	var e: AudioStreamOggVorbis = load("res://assets/audio/engine.ogg"); e.loop = true
 	engine = AudioStreamPlayer3D.new(); engine.stream = e; engine.bus = "SFX"; engine.unit_size = 10.0; engine.volume_db = -8.0; add_child(engine)
 	for k in ["squeal", "wind"]:  # in-car layers under the engine: tyres at the limit, air at speed (tools/make_car_audio.py)
@@ -135,9 +139,9 @@ func _ready() -> void:
 	traffic = preload("res://scripts/traffic.gd").new(); add_child(traffic); traffic.setup(self)
 	D = preload("res://scripts/damage.gd").new(); D.action = self; add_child(D)
 	folk = preload("res://scripts/life.gd").new(); folk.main = main; folk.action = self; folk.city = city; add_child(folk)
-	door_snd = AudioStreamPlayer3D.new(); door_snd.stream = load("res://assets/audio/crash.ogg"); door_snd.bus = "SFX"; door_snd.volume_db = -15.0; door_snd.pitch_scale = 0.55; door_snd.unit_size = 4.0; add_child(door_snd)  # a door thunk: the crunch, short and high
+	door_snd = AudioStreamPlayer3D.new(); door_snd.stream = load("res://assets/audio/door.ogg"); door_snd.bus = "SFX"; door_snd.volume_db = -5.0; door_snd.unit_size = 4.0; add_child(door_snd)  # a door thunk: the crunch, short and high
 	pick_snd = AudioStreamPlayer3D.new(); pick_snd.stream = load("res://assets/audio/ui_click.ogg"); pick_snd.bus = "SFX"; pick_snd.volume_db = -2.0; pick_snd.pitch_scale = 0.8; add_child(pick_snd)
-	enemy_snd = AudioStreamPlayer3D.new(); enemy_snd.stream = load("res://assets/audio/gunshot.ogg"); enemy_snd.bus = "SFX"; enemy_snd.unit_size = 14.0; enemy_snd.volume_db = -3.0; enemy_snd.pitch_scale = 0.85; enemy_snd.max_polyphony = 4; add_child(enemy_snd)
+	enemy_snd = AudioStreamPlayer3D.new(); enemy_snd.stream = shot_snds.pistol; enemy_snd.bus = "SFX"; enemy_snd.unit_size = 14.0; enemy_snd.volume_db = -3.0; enemy_snd.pitch_scale = 0.85; enemy_snd.max_polyphony = 4; add_child(enemy_snd)
 	for a in [["shoot", KEY_F], ["use", KEY_E], ["reload", KEY_R]]:
 		if not InputMap.has_action(a[0]):
 			InputMap.add_action(a[0]); var ev := InputEventKey.new(); ev.physical_keycode = a[1]; InputMap.action_add_event(a[0], ev)
@@ -546,6 +550,24 @@ func kill(p: Dictionary, from: Vector3, fling := Vector3.ZERO) -> void:
 		react(n.global_position, 25.0, 1.0); folk.seen(lvl, n.global_position); folk.post("kill")
 	else: react(n.global_position, 25.0, 1.0)
 
+## GTA's punch button: whoever is right in front of him takes a jab. A second one puts them down.
+func punch() -> void:
+	var h := hero()
+	if h == null or car != null or h.punch_t > 0.0: return
+	h.punch_t = 0.6
+	_gun_sound("punch")
+	if h.anim and h.anim.has_animation("Right_Jab_from_Guard"): h.anim.get_animation("Right_Jab_from_Guard").loop_mode = Animation.LOOP_NONE; h.anim.play("Right_Jab_from_Guard", 0.1, 2.5)
+	for p in peds:
+		if p.dead or h.global_position.distance_to(p.node.global_position) > 1.7: continue
+		var d: Vector3 = p.node.global_position - h.global_position; d.y = 0.0
+		if h.model: h.model.rotation.y = atan2(d.x, d.z) + h.turn
+		if clock - float(p.get("punched", -99.0)) < 4.0: kill(p, h.global_position); return
+		p["punched"] = clock; p["bump_t"] = 1.2; p.dir = Vector2(d.x, d.z).normalized(); p.node.rotation.y = atan2(-d.x, -d.z)
+		var back: Vector3 = p.node.global_position + d.normalized() * 0.5
+		if not city.blocked(Vector2(back.x, back.z)): p.node.global_position = back
+		folk.seen(1, p.node.global_position)
+		return
+
 ## A body thrown by a car or a blast: a ballistic arc with a tumble, stopped short of walls, then it lands flat.
 func _fly(n: Node3D, v: Vector3) -> void:
 	var g := 18.0; var t_up := maxf(0.25, v.y / g); var T := 2.0 * t_up
@@ -609,7 +631,7 @@ func _die() -> void:
 		var r := ColorRect.new(); r.set_anchors_preset(Control.PRESET_FULL_RECT); r.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var sm := ShaderMaterial.new(); sm.shader = Shader.new(); sm.shader.code = DEATH_SHADER; r.material = sm; r.name = "Grey"; death_fx.add_child(r)
 		var l := Label.new(); l.text = "CANUCKED"; l.name = "Title"; l.set_anchors_preset(Control.PRESET_FULL_RECT); l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		l.add_theme_font_override("font", main.ui.big.get_theme_font("font")); l.add_theme_font_size_override("font_size", 120)
+		l.add_theme_font_override("font", main.ui.body); l.add_theme_font_size_override("font_size", 48)
 		l.add_theme_color_override("font_color", Color("#e8343a")); l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9)); l.add_theme_constant_override("outline_size", 22)
 		death_fx.add_child(l)
 	main.mark("canucked"); folk.post("canucked")
@@ -707,7 +729,7 @@ func phone_out(n: Node3D, on: bool) -> void:
 
 func shoot() -> void:
 	if cool > 0.0 or reload_t > 0.0: return
-	if ammo <= 0: reload(); return
+	if ammo <= 0: _gun_sound("empty"); reload(); return
 	var W: Dictionary = WEAPONS[weapon]
 	cool = W.cool; ammo -= 1; owned[weapon] = ammo
 	if main.pad: main.pad.buzz(0.5, 0.15, 0.08)
@@ -746,7 +768,8 @@ func shoot() -> void:
 		elif r.kind != "none":
 			D.impact(r.at, r.normal, r.kind, r.get("car"))
 			if r.kind == "world" and main.shops: main.shops.shot(r.at)  # a gas pump
-	shot_snd.global_position = muzzle; shot_snd.pitch_scale = randf_range(0.92, 1.08) * (0.7 if W.pellets > 1 or W.get("boom", false) else (1.15 if weapon == "smg" else 1.0)); shot_snd.play()
+	if shot_snd.stream != shot_snds[weapon]: shot_snd.stream = shot_snds[weapon]
+	shot_snd.global_position = muzzle; shot_snd.pitch_scale = randf_range(0.95, 1.05); shot_snd.play()
 	h.pitch = clampf(h.pitch + W.kick, -1.3, 0.9); h.yaw += randf_range(-0.005, 0.005) * (1.0 + W.kick * 40.0); h.shake = maxf(h.shake, 0.08 + W.kick * 2.0)  # kick
 	if not any_ped and wanted == 0: folk.seen(1, h.global_position, 60.0)  # gunfire downtown gets you noticed, if anyone is there to hear it
 	if ammo == 0: reload()
@@ -797,6 +820,11 @@ func fire_at_hero(from: Vector3, acc: float, dmg: float) -> bool:
 func reload() -> void:
 	if reload_t > 0.0 or ammo == mag(): return
 	reload_t = WEAPONS[weapon].reload
+	_gun_sound("reload")
+
+func _gun_sound(what: String) -> void:
+	if not hero(): return
+	gun_snd.stream = shot_snds[what]; gun_snd.global_position = hero().global_position + Vector3(0, 1.2, 0); gun_snd.pitch_scale = randf_range(0.95, 1.05); gun_snd.play()
 
 func mag() -> int: return int(WEAPONS[weapon].mag)
 
@@ -983,6 +1011,8 @@ func _drive(dt: float) -> void:
 	car_v = move_toward(car_v, thr * top if thr != 0.0 else 0.0, (11.0 * (1.0 + 0.25 * tune) if thr != 0.0 else 6.0) * dt)
 	st = move_toward(float(car.get_meta("wheel", 0.0)), st, (4.0 if st != 0.0 else 6.0) * dt); car.set_meta("wheel", st)  # the wheel takes a quarter second to turn: a key is all or nothing, and the car snapped round with it
 	car_h += (st * signf(car_v) * turn_rate(car_v) + car_kick) * dt; car_kick = move_toward(car_kick, 0.0, 5.0 * dt)
+	if Input.is_action_pressed("jump") and not boat:  # handbrake: the back steps out and it scrubs speed off
+		car_h += st * signf(car_v) * turn_rate(car_v) * 0.8 * dt; car_v = move_toward(car_v, 0.0, 14.0 * dt)
 	var fwd := Vector2(-sin(car_h), -cos(car_h))
 	var cur := Vector2(car.global_position.x, car.global_position.z)
 	var nxt := cur + fwd * car_v * dt
@@ -1557,6 +1587,40 @@ const MISSIONS := {
 			{"type": "pickup", "at": "drop", "color": "#f2c14e", "text": "Grab his clipboard", "say": ["GOT HIM", "\"It's a growth hack, bro. Door to door is so back.\""]},
 			{"type": "steal", "this": true, "text": "Back in the truck (E)", "say": ["THE CLIPBOARD", "Every one of Dad's customers on Harwood. \"FastFollow Doors, beta.\""]},
 			{"type": "drive_to", "at": "home", "r": 14.0, "slow": 4.0, "text": "Get the list home to Yaletown"},
+		],
+	},
+	"liquor_run": {
+		"hero": "Ben", "giver": "JOSHUA", "title": "LIQUOR RUN", "sub": "Rent is due Friday. Rain City Liquor on Howe keeps a lot in the till and nothing on camera.",
+		"places": {"home": "home", "store": [-651, 765, "curb"]},  # a liquor store's corner on Howe, under a made-up name
+		"car": ["home", "store"], "reward": 1600, "film": 600.0, "limit": 900.0,
+		"passed": "Joshua: \"Where did you get rent money?\" Ben: \"Retail.\"",
+		"fail": ["CANUCKED", "BOOKED"],
+		"steps": [
+			{"type": "steal", "text": "Get in a car (E)"},
+			{"type": "drive_to", "at": "store", "r": 16.0, "slow": 4.0, "text": "Drive to Rain City Liquor on Howe"},
+			{"type": "walk_to", "at": "store", "r": 3.0, "text": "Walk up to the door"},
+			{"type": "hold", "at": "store", "r": 6.0, "s": 10.0, "text": "Hold up the counter. Stay until the till is empty", "say": ["BEN", "\"The till. All of it. No, keep the kombucha.\""]},
+			{"type": "pickup", "at": "store", "color": "#5fd35a", "text": "Grab the bag"},
+			{"type": "stars", "n": 2, "text": "Lose the cops", "say": ["SILENT ALARM", "The clerk had a button under the counter."]},
+			{"type": "lose_stars", "at": "store", "text": "Lose the cops"},
+			{"type": "drive_to", "at": "home", "r": 14.0, "slow": 4.0, "text": "Get the bag home to Yaletown"},
+		],
+	},
+	"vip_section": {
+		"hero": "Joshua", "giver": "BEN", "title": "VIP SECTION", "sub": "Harlan Vance is at a club on Granville with your source code on his phone. Go take it.",
+		"places": {"start": "home", "club": [-239, 392, "curb"]},  # the club strip on Granville
+		"car": ["start", "club"], "reward": 1800, "film": 600.0, "limit": 900.0,
+		"passed": "His passcode was 1-2-3-4. Your code is yours again.",
+		"fail": ["CANUCKED", "BOOKED"],
+		"steps": [
+			{"type": "steal", "text": "Get in a car (E)"},
+			{"type": "drive_to", "at": "club", "r": 16.0, "slow": 4.0, "text": "Drive to the club on Granville"},
+			{"type": "walk_to", "at": "club", "r": 3.0, "text": "Get in the line"},
+			{"type": "hold", "at": "club", "r": 6.0, "s": 8.0, "text": "Work your way to the VIP booth", "say": ["BOUNCER", "\"You're not on the list, my guy.\""]},
+			{"type": "pickup", "at": "club", "color": "#d6dade", "text": "Lift Vance's phone off the table"},
+			{"type": "stars", "n": 2, "text": "Lose the cops", "say": ["HE SAW YOU", "The bouncer is on the phone to the cops. Go."]},
+			{"type": "lose_stars", "at": "club", "text": "Lose the cops"},
+			{"type": "drive_to", "at": "start", "r": 14.0, "slow": 4.0, "text": "Get the phone home"},
 		],
 	},
 }

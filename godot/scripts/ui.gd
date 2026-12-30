@@ -97,7 +97,7 @@ func _ready() -> void:
 	st = ColorRect.new(); st.color = Color("#f2c94c"); st.position = Vector2(1, 1); st.size = Vector2(218, 3); st_bg.add_child(st)
 	goal = _label("", 21, PAPER); goal.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE); goal.offset_top = -118; goal.offset_bottom = -78; _goal_place.call_deferred(); get_viewport().size_changed.connect(_goal_place)
 	goal.grow_vertical = Control.GROW_DIRECTION_BEGIN  # a second line (the results on a pass) grows the label up, not off the bottom; one line stays put
-	big = _label("", 58, Color("#ffd23f"), HORIZONTAL_ALIGNMENT_CENTER, display); big.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE); big.offset_top = 150
+	big = _label("", 22, PAPER); big.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE); big.offset_top = 96; big.add_theme_constant_override("outline_size", 5); big.add_theme_color_override("font_outline_color", Color.BLACK)  # quiet: no banner lettering over the street
 	keys = _label("", 13, Color(1, 1, 1, .6)); keys.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE); keys.offset_top = -40; keys.offset_bottom = -14
 	for l in [stars, goal, big, keys, money, ammo]:
 		l.add_theme_constant_override("outline_size", 6); l.add_theme_color_override("font_outline_color", Color(0, 0, 0, .85)); l.visible = false; add_child(l)
@@ -157,16 +157,22 @@ func _label(text: String, size: int, col: Color, align := HORIZONTAL_ALIGNMENT_C
 func _caps(text: String, size: int, col: Color) -> Label:
 	return _label(text, size, col, HORIZONTAL_ALIGNMENT_CENTER, _spaced(body, 6))
 
-## Tall condensed display type with a hard black outline, like a printed logo.
+## Headings: the plain text face at under half the asked size. Only the wordmark keeps the tall logo type (_logo).
 func _big(text: String, size: int, col: Color, align := HORIZONTAL_ALIGNMENT_CENTER) -> Label:
+	var l := _label(text, int(size * 0.45), col, align, _spaced(body, 2))
+	l.add_theme_constant_override("outline_size", 4); l.add_theme_color_override("font_outline_color", Color.BLACK)
+	return l
+
+## Tall condensed display type with a hard black outline, like a printed logo.
+func _logo(text: String, size: int, col: Color, align := HORIZONTAL_ALIGNMENT_CENTER) -> Label:
 	var l := _label(text, size, col, align, _spaced(display, maxi(1, size / 40)))
 	l.add_theme_constant_override("outline_size", maxi(4, size / 9)); l.add_theme_color_override("font_outline_color", Color.BLACK)
 	return l
 
 func _wordmark(size: int, align := HORIZONTAL_ALIGNMENT_CENTER) -> VBoxContainer:
 	var v := VBoxContainer.new(); v.alignment = BoxContainer.ALIGNMENT_CENTER; v.add_theme_constant_override("separation", -int(size * 0.36))
-	v.add_child(_big("CRIME", int(size * 1.25), RED, align))
-	v.add_child(_big("COUVER", size, INK, align))
+	v.add_child(_logo("CRIME", int(size * 1.25), RED, align))
+	v.add_child(_logo("COUVER", size, INK, align))
 	return v
 
 func _rule(w := 260) -> Control:
@@ -220,7 +226,7 @@ func _goal_place() -> void:
 	var s := _size(); var tall := s.y > s.x; goal.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; goal.add_theme_font_size_override("font_size", 17)
 	goal.offset_left = 16.0 if tall else 160.0; goal.offset_right = -16.0 if tall else -300.0
 	goal.offset_top = -350.0 if tall else -90.0; goal.offset_bottom = -300.0 if tall else -30.0
-	big.offset_top = 250.0 if tall else 130.0; big.add_theme_font_size_override("font_size", 46)
+	big.offset_top = 250.0 if tall else 96.0; big.add_theme_font_size_override("font_size", 19)
 
 func _focus_first(c: Node) -> void:
 	for b in c.find_children("*", "Button", true, false): (b as Button).grab_focus.call_deferred(); return
@@ -532,7 +538,16 @@ const TOUCH_ROWS := [["Walk", "Left stick"], ["Look", "Drag on the right"], ["Sh
 func controls_rows() -> Array:
 	if main.pad and main.pad.on: return PAD_ROWS.map(func(r): return [r[0], main.pad.names(r[1])])
 	return TOUCH_ROWS if main.touch != null else KEY_ROWS
-const PAD_ROWS := [["Move, steer", "Left stick"], ["Look", "Right stick"], ["Aim, brake", "{LT}"], ["Shoot, gas", "{RT}"], ["Shoot from a car", "{LB}"], ["Guns", "{LB} and {RB}"], ["Run, go faster", "{A}"], ["Car, doors", "{Y}"], ["Jump", "{X}"], ["Reload", "{B}"], ["Radio", "D-pad left, right"], ["Switch hero", "D-pad up"], ["Look back", "Right stick click"], ["Map", "{View}"], ["Pause", "{Menu}"]]
+const PAD_ROWS := [["Move, steer", "Left stick"], ["Sprint, boost", "L3"], ["Look", "Right stick"], ["Look behind", "Hold R3"], ["Aim, brake", "{LT}"], ["Shoot, gas", "{RT}"], ["Shoot from a car", "{RB}"], ["Next gun", "{LB}"], ["Punch", "{X}"], ["Jump, handbrake", "{A}"], ["Car, doors", "{Y}"], ["Reload", "{B}"], ["Switch hero", "Hold D-pad right, {A}"], ["Radio", "D-pad left"], ["Map", "{View}"], ["Pause", "{Menu}"]]
+## Up and down walk the settings one at a time: the grid's two columns sent a D-pad all over the place.
+func _chain() -> void:
+	if not is_instance_valid(settings_grid): return
+	var list: Array = settings_grid.get_children().filter(func(c): return c is Control and c.focus_mode == Control.FOCUS_ALL and not c.is_queued_for_deletion())
+	for i in list.size():
+		var c: Control = list[i]
+		if i > 0: c.focus_neighbor_top = c.get_path_to(list[i - 1]); c.focus_previous = c.focus_neighbor_top
+		if i < list.size() - 1: c.focus_neighbor_bottom = c.get_path_to(list[i + 1]); c.focus_next = c.focus_neighbor_bottom
+
 ## The next settings page along, for a controller's shoulder buttons.
 func next_tab(step: int) -> void:
 	settings_tab(SETTINGS_TABS[posmod(SETTINGS_TABS.find(settings_on) + step, SETTINGS_TABS.size())])
@@ -557,6 +572,7 @@ func tutorial(step: Array, i: int, n: int) -> void:
 var settings_on := ""
 ## One page of settings: sliders, switches and pick-one lists, each writing straight to main.set_setting.
 func settings_tab(tab: String) -> void:
+	_chain.call_deferred()
 	var g := settings_grid; settings_on = tab
 	for c in g.get_children(): g.remove_child(c); c.queue_free()
 	var S: Dictionary = main.settings
