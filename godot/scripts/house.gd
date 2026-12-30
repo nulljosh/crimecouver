@@ -81,7 +81,7 @@ func _family() -> void:
 		var body := StaticBody3D.new(); var cs := CollisionShape3D.new(); var cap := CapsuleShape3D.new(); cap.radius = 0.25; cap.height = 1.7
 		cs.shape = cap; cs.position.y = 0.85; body.add_child(cs); n.add_child(body); main.player.arm.add_excluded_object(body.get_rid())  # solid to him, not to the camera
 		var tag := Label3D.new(); tag.text = who; tag.font = load("res://assets/Seawall.ttf"); tag.font_size = 48; tag.outline_size = 12; tag.pixel_size = 0.0035
-		tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED; tag.position.y = 2.05; n.add_child(tag)
+		tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED; tag.position.y = 2.05; tag.visibility_range_begin = 4.0; n.add_child(tag)
 		var more: Dictionary = main.HEROES[key].anims; var sks := n.find_children("*", "Skeleton3D", true, false)
 		if more.get("arms_down", false) and sks: main.player.arm_fix_for(sks[0], more.get("arms_wide", 0.2))
 		folk.append({"name": who, "key": key, "node": n, "solid": cs, "tag": tag, "i": 0})
