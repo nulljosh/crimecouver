@@ -2,7 +2,7 @@
 
 All the releases, newest first. Every version is tagged on GitHub with builds attached.
 
-## Unreleased
+## 6.1.0: Brookswood
 Fixed: dying or getting booked while walking up to a car could leave you invisible.
 New: the Orchard Store is a real glass store at Howe and Georgia. Break the door and clear the tables (After Hours).
 New: the art gallery has its columns, steps, copper roof and dome.
