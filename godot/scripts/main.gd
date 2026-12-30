@@ -1397,7 +1397,8 @@ func _qa_runner(check: Callable) -> void:
 	A.car = in0
 	if area == "downtown":  # the Orchard Store: walls stop you, E breaks the door and starts the job, the tables can be reached
 		var st = city.store; var was: Dictionary = A.mission
-		check.call(HEROES.values().all(func(hd: Dictionary): return not Geometry2D.is_point_in_polygon(hd.at, st.LOT) and not city.blocked(hd.at)), "nobody starts inside a wall or a locked store")
+		var shut: Array = HEROES.keys().filter(func(n: String): var at: Vector2 = city.open_spot(HEROES[n].at); return Geometry2D.is_point_in_polygon(at, st.LOT) or city.blocked(at))
+		check.call(shut.is_empty(), "nobody starts inside a wall or a locked store%s" % ("" if shut.is_empty() else " (%s)" % ", ".join(shut)))
 		check.call(st != null and st.intact and city.blocked(Vector2(9.0, 3.0)) and city.blocked(Vector2(0.0, 24.0)) and not city.blocked(st.TABLES[0] + Vector2(1.6, 0.0)), "the Orchard Store stands at Howe and Georgia: glass walls, an open floor")
 		var here_was: Vector3 = player.global_position
 		player.global_position = Vector3(st.DOOR.x - 1.2, 0.2, st.DOOR.y); A.mission = {}; A.use()
