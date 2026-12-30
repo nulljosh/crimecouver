@@ -31,15 +31,15 @@ void fragment() {
 	float dx = swell(p + vec2(e, 0.0)) - swell(p - vec2(e, 0.0));
 	float dz = swell(p + vec2(0.0, e)) - swell(p - vec2(0.0, e));
 	float dist = length(wp - CAMERA_POSITION_WORLD);
-	float calm = 1.0 / (1.0 + dist * 0.006);   // far swells average out: at full height they drew white stripes across False Creek
+	float calm = 1.0 / (1.0 + dist * 0.014);   // far swells average out: at full height they drew white stripes across False Creek
 	vec2 cat = (vec2(vnoise(p * 1.3 + TIME * 0.7), vnoise(p * 1.3 + 31.0 - TIME * 0.6)) - 0.5) * 0.35 * (1.0 - smoothstep(30.0, 160.0, dist));  // cat's paws up close
 	vec3 n = normalize(vec3(-dx * chop * calm + cat.x, 1.0, -dz * chop * calm + cat.y));
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
 	float fres = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 5.0);
 	float mott = vnoise(p * 0.012 + TIME * 0.01) * 0.5 + vnoise(p * 0.05 - TIME * 0.03) * 0.5;
 	vec3 body = mix(lin(deep), lin(mid), mott);
-	ALBEDO = toned(mix(body, lin(sky), clamp(fres * 0.7, 0.0, 0.7)));
-	ROUGHNESS = mix(0.22, 0.10, calm);   // rougher far off, for the ripples too small to draw
+	ALBEDO = toned(mix(body, lin(sky) * (1.0 - 0.9 * night), clamp(fres * 0.7, 0.0, 0.7)));
+	ROUGHNESS = mix(0.30, 0.10, calm);   // rougher far off, for the ripples too small to draw
 	SPECULAR = 0.7;
 	METALLIC = 0.0;
 }

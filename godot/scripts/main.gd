@@ -150,21 +150,36 @@ func _sky() -> void:
 	# Neutral fill so shaded streets read as daylight, not blue murk; the sky still tints it a little.
 	env.ambient_light_color = Color("#c9ccd0"); env.ambient_light_sky_contribution = 0.45; env.ambient_light_energy = 1.1
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
-	env.fog_enabled = true; env.fog_light_color = Color("#c4d4e4"); env.fog_density = 0.0008; env.fog_sky_affect = 0.2
+	env.fog_enabled = true; env.fog_light_color = Color("#c4d4e4"); env.fog_mode = Environment.FOG_MODE_DEPTH; env.fog_density = 1.0; env.fog_depth_curve = 1.4; env.fog_sky_affect = 0.2; _haze()
 	if RenderingServer.get_current_rendering_method() == "forward_plus": _full_look()
 	var we := WorldEnvironment.new(); we.environment = env; add_child(we)
 	sun = DirectionalLight3D.new(); sun.rotation_degrees = Vector3(-40, -35, 0); sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 120.0; sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	if env.ssao_enabled: sun.directional_shadow_max_distance = 260.0; sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS; sun.light_angular_distance = 0.5
 	sun.light_energy = 2.0; sun.shadow_bias = 0.08; sun.shadow_normal_bias = 2.5; add_child(sun)  # bias: bright facades showed shadow acne
 
 ## Godot's full renderer (`--rendering-method forward_plus`): bounced light, reflections, soft contact shadows and air
 ## you can see. Too heavy for the 8 GB iMac, so the game still ships on Mobile; the reel films both to compare.
 func _full_look() -> void:
-	env.sdfgi_enabled = true; env.sdfgi_use_occlusion = true; env.sdfgi_cascades = 4; env.sdfgi_min_cell_size = 0.4; env.sdfgi_energy = 1.0
-	env.ssao_enabled = true; env.ssao_radius = 1.6; env.ssao_intensity = 2.2; env.ssil_enabled = true
-	env.ssr_enabled = true; env.ssr_max_steps = 64
-	env.volumetric_fog_enabled = true; env.volumetric_fog_density = 0.004; env.volumetric_fog_length = 160.0; env.volumetric_fog_sky_affect = 0.2
-	env.tonemap_white = 6.0
+	# No SDFGI: it swaps the sky's light for its own, and a street canyon of dark walls comes out black. The rest is what you notice.
+	env.ssao_enabled = true; env.ssao_radius = 1.4; env.ssao_intensity = 1.8; env.ssao_power = 1.4; env.ssil_enabled = true; env.ssil_intensity = 0.8
+	env.ssr_enabled = true; env.ssr_max_steps = 96; env.ssr_fade_in = 0.1; env.ssr_fade_out = 2.0; env.ssr_depth_tolerance = 0.4
+	env.volumetric_fog_enabled = true; env.volumetric_fog_density = 0.0; env.volumetric_fog_length = 120.0; env.volumetric_fog_sky_affect = 0.0; env.volumetric_fog_ambient_inject = 0.25
+	RenderingServer.environment_set_ssao_quality(RenderingServer.ENV_SSAO_QUALITY_HIGH, false, 0.5, 2, 50.0, 300.0)
+	RenderingServer.environment_glow_set_use_bicubic_upscale(true)
+	RenderingServer.directional_shadow_atlas_set_size(8192, true); RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_HIGH)
+
+## Haze: the streets stay clear and only the far end of the view fades, fully gone where the city stops being drawn. Rain pulls it in.
+func _haze(far := 1.0) -> void:
+	env.fog_depth_begin = view_now * 0.1 * (1.0 - rain); env.fog_depth_end = view_now * far * (1.0 - 0.6 * rain)
+
+## The mountains take the same sun, sky and weather as the street.
+func _far_light() -> void:
+	if props == null or props.far_mat == null: return
+	var m: ShaderMaterial = env.sky.sky_material; var t: ShaderMaterial = props.far_mat; var hz: Color = (m.get_shader_parameter("horizon_color") as Color).lerp(env.fog_light_color, 0.65)  # far ridges take the air's colour, not the sunset's
+	var c: Color = sun.light_color.srgb_to_linear() * sun.light_energy
+	t.set_shader_parameter("sun_dir", sun.global_transform.basis.z); t.set_shader_parameter("sun_col", Vector3(c.r, c.g, c.b))
+	t.set_shader_parameter("haze", Vector3(hz.r, hz.g, hz.b)); t.set_shader_parameter("clear_km", lerpf(38.0, 6.0, rain))
 
 ## Day and night. `clock` is the hour (0-24); a whole day passes in 24 real minutes. Each key hour sets the sky,
 ## clouds, fog, sun (the moon at night), ambient light and `night` (0 day .. 1 night), a global the building
@@ -242,7 +257,7 @@ func _rain_build() -> void:
 		var m := CylinderMesh.new(); m.top_radius = 4.0 + k * 9.0; m.bottom_radius = m.top_radius; m.height = 22.0
 		m.cap_top = false; m.cap_bottom = false; m.radial_segments = 24; m.rings = 1
 		var mat := ShaderMaterial.new(); mat.shader = preload("res://scripts/rain.gdshader")
-		mat.set_shader_parameter("cols", 160.0 + k * 260.0); mat.set_shader_parameter("speed", 9.0); mat.set_shader_parameter("height", m.height)
+		mat.set_shader_parameter("cols", 420.0 + k * 480.0); mat.set_shader_parameter("speed", 9.0); mat.set_shader_parameter("height", m.height)
 		var mi := MeshInstance3D.new(); mi.mesh = m; mi.material_override = mat; mi.visible = false
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; mi.extra_cull_margin = 100.0
 		add_child(mi); _rain_fx.append(mi)
@@ -257,7 +272,7 @@ func _daylight(h: float) -> void:
 	m.set_shader_parameter("top_color", c.call(1)); m.set_shader_parameter("horizon_color", c.call(2))
 	m.set_shader_parameter("cloud_light", c.call(3)); m.set_shader_parameter("cloud_shade", c.call(4))
 	night = f.call(9); m.set_shader_parameter("stars", smoothstep(0.6, 1.0, night))
-	env.fog_light_color = c.call(5); env.fog_density = 1.4 / view_now
+	env.fog_light_color = c.call(5); _haze()
 	env.ambient_light_energy = f.call(8); env.tonemap_exposure = lerpf(0.78, 1.02, night)
 	env.ambient_light_color = Color("#c9ccd0").lerp(Color("#8796bb"), night)  # moonlit streets read blue, not black
 	sun.light_color = c.call(6); sun.light_energy = f.call(7)
@@ -270,11 +285,13 @@ func _daylight(h: float) -> void:
 		var grey := Color("#6f7884").lerp(Color("#141a24"), night)
 		m.set_shader_parameter("top_color", c.call(1).lerp(grey.darkened(0.15), rain)); m.set_shader_parameter("horizon_color", c.call(2).lerp(grey.lightened(0.15), rain))
 		m.set_shader_parameter("cloud_light", c.call(3).lerp(grey.lightened(0.25), rain)); m.set_shader_parameter("cloud_shade", c.call(4).lerp(grey.darkened(0.3), rain))
-		env.fog_light_color = c.call(5).lerp(grey, rain); env.fog_density = 1.4 / view_now * (1.0 + 2.5 * rain)
+		env.fog_light_color = c.call(5).lerp(grey, rain)
 		sun.light_energy = f.call(7) * (1.0 - 0.65 * rain); env.ambient_light_energy = f.call(8) * (1.0 - 0.15 * rain)
 	m.set_shader_parameter("cover", lerpf(0.55, 0.98, rain))
 	RenderingServer.global_shader_parameter_set("night", night); RenderingServer.global_shader_parameter_set("wet", rain)
 	if props: props.set_night(maxf(night, rain * 0.35))  # lamps come on early under a dark sky
+	if env.volumetric_fog_enabled: env.volumetric_fog_density = 0.0035 * night + 0.006 * rain  # beams and glow hang in damp air, not at noon
+	_far_light()
 
 ## The opening and title sit in a pink Vancouver dusk; the game itself follows the clock.
 func _dusk(on: bool) -> void:
@@ -283,8 +300,9 @@ func _dusk(on: bool) -> void:
 	var hz := Color("#f39a63") if on else Color("#c4d4e4")  # sunset orange; the fog stays cool so the city never goes pink
 	m.set_shader_parameter("top_color", Color("#5a6fa8") if on else Color("#2f62a3")); m.set_shader_parameter("horizon_color", hz)
 	m.set_shader_parameter("cloud_light", Color("#ffd9c9") if on else Color("#fdfcf8")); m.set_shader_parameter("cloud_shade", Color("#6f7a99") if on else Color("#9aa6b8"))
-	env.fog_light_color = Color("#9fb0cc") if on else hz; env.fog_density = (0.45 if on else 1.4) / view_now
+	env.fog_light_color = Color("#9fb0cc") if on else hz; _haze(2.0 if on else 1.0)
 	sun.light_color = Color("#ffe0c4") if on else Color("#fff2e2"); sun.light_energy = 1.5 if on else 2.0; sun.rotation_degrees = Vector3(-18 if on else -40, -35, 0)
+	_far_light()
 
 # --- flow ------------------------------------------------------------------
 
@@ -555,7 +573,7 @@ func set_setting(k: String, v, store := true) -> void:
 		"inv": if player: player.inv = v
 		"fov": if player: player.base_fov = v
 		"cam": if player: player.arm_len = v
-		"view": view_now = v; city.set_view(v); drone.far = v + 600.0; env.fog_density = 1.4 / v
+		"view": view_now = v; city.set_view(v); drone.far = v + 600.0; _haze()
 		"shadows": sun.shadow_enabled = v
 		"fullscreen": DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if (v and qa == "") or "--fullscreen" in OS.get_cmdline_args() else (DisplayServer.WINDOW_MODE_WINDOWED if qa != "" else DisplayServer.WINDOW_MODE_MAXIMIZED))  # windowed means a big window
 		"quality":  # only when picked in the menu: at launch the saved scale, AA, view and shadows win
@@ -819,6 +837,9 @@ func _tour(dt: float) -> void:
 func _qa(dt: float) -> void:
 	if "--tour" in OS.get_cmdline_user_args(): _tour(dt); return
 	if web and (state == "boot" or web.part): return  # still loading, or the rest of the city is
+	if "--posters" in OS.get_cmdline_user_args():  # the menu's own pictures, staged in the city (posters.gd)
+		if not has_node("Posters"): var po: Node = load("res://scripts/posters.gd").new(); po.name = "Posters"; po.main = self; add_child(po)
+		return
 	if "--streets" in OS.get_cmdline_user_args():  # fixed street views for before and after pictures (streetshots.gd drives itself)
 		if not has_node("Streets"): var sh: Node = load("res://scripts/streetshots.gd").new(); sh.name = "Streets"; sh.main = self; add_child(sh)
 		return
@@ -908,7 +929,7 @@ func _qa(dt: float) -> void:
 		_daylight(19.0); check.call(night > 0.2 and night < 0.5, "7 pm is dusk, between the two (night %.2f)" % night)
 		var r0 := rain; rain = 1.0; _weather(0.0); _daylight(13.0)
 		var sm: ShaderMaterial = env.sky.sky_material
-		check.call(float(sm.get_shader_parameter("cover")) > 0.95 and _rain_fx.size() == 2 and _rain_fx[0].visible and sun.light_energy < 1.0 and env.fog_density > 2.0 / settings.view, "rain closes the sky, dims the sun, thickens the fog and falls round the camera (sun %.2f)" % sun.light_energy)
+		check.call(float(sm.get_shader_parameter("cover")) > 0.95 and _rain_fx.size() == 2 and _rain_fx[0].visible and sun.light_energy < 1.0 and env.fog_depth_end < 0.5 * view_now, "rain closes the sky, dims the sun, thickens the fog and falls round the camera (sun %.2f)" % sun.light_energy)
 		rain = r0; _weather(0.0)
 		clock = c0; _daylight(clock)
 		var o := {}; _carry(o, false); check.call(is_equal_approx(float(o.get("clock", -1.0)), clock) and o.has("rain_to"), "the time and the weather ride along to the next town (%.1f h)" % clock)
@@ -1062,7 +1083,7 @@ func _qa(dt: float) -> void:
 		_qa_damage(check)
 		_qa_police(check)
 		_qa_life(check)
-		_qa_maker(check)
+		_qa_maker(check); _qa_looks(check); _qa_crowd(check)
 		_qa_stores(check)
 		_qa_online(check)
 		_qa_pad(check)
@@ -2051,6 +2072,27 @@ func _qa_police(check: Callable) -> void:
 	A.wanted = 0; health = 100.0
 
 ## Missions written in plain lines (maker.gd).
+func _qa_crowd(check: Callable) -> void:
+	var A: Node3D = action
+	check.call(A.busy_at(17.5) > A.busy_at(13.0) and A.busy_at(13.0) > A.busy_at(23.0) and A.busy_at(23.0) > A.busy_at(3.5) and is_equal_approx(A.busy_at(24.0), A.busy_at(0.0)), "rush hour is busy, 4 am is dead (%.2f, %.2f, %.2f)" % [A.busy_at(17.5), A.busy_at(13.0), A.busy_at(3.5)])
+	var cam := get_viewport().get_camera_3d(); var f := -cam.global_basis.z; var at := Vector2(cam.global_position.x, cam.global_position.z); var d := Vector2(f.x, f.z).normalized()
+	check.call(A._seen(at + d * 25.0, 60.0) and not A._seen(at - d * 25.0, 60.0) and not A._seen(at + d * 80.0, 60.0), "nobody turns up out of thin air in front of you")
+
+func _qa_looks(check: Callable) -> void:  # the real mountains, lamps on every street, measured heights, the menu's pictures, HD
+	if area == "downtown":
+		var gr: float = props.height_at(from_latlon(Vector2(49.3865, -123.0760), area)); var sea: float = props.height_at(from_latlon(Vector2(49.3150, -123.2500), area))
+		check.call(gr > 1000.0 and gr < 1400.0 and sea < 5.0, "Grouse Mountain stands where it should (%.0f m) and English Bay is at sea level (%.0f m)" % [gr, sea])
+		var lamps := 0; var robson := Vector2(-100, 195)
+		for k in props.lamp_at: for l: Vector2 in props.lamp_at[k]: if l.distance_to(robson) < 150.0: lamps += 1
+		check.call(lamps >= 6, "Robson Street has its lamps (%d within 150 m)" % lamps)
+	var lit := 0
+	for q: Dictionary in action.peds: for v: VisualInstance3D in q.node.find_children("*", "MeshInstance3D", true, false): if v.layers & 2: lit += 1
+	check.call(action.peds.is_empty() or lit > 0, "street lamps light the people under them (%d meshes)" % lit)
+	var seen := {}
+	for a: Dictionary in ui.ART: seen[a.tex] = ResourceLoader.exists(a.tex)
+	check.call(web != null or (seen.size() == ui.ART.size() and false not in seen.values()), "every menu picture is there, and none is used twice (%d)" % seen.size())
+	check.call(EnginePick.can_run_hd(16.0, true, false) and EnginePick.can_run_hd(32.0, false, true) and not EnginePick.can_run_hd(8.0, false, true) and not EnginePick.can_run_hd(16.0, false, false), "HD lighting starts on for strong computers only")
+
 func _qa_maker(check: Callable) -> void:
 	var A: Node3D = action; var M: Node = maker; A.end_mission(); A.wanted = 0
 	for t in M.SAMPLES:

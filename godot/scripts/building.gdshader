@@ -10,6 +10,7 @@ uniform float fine = 1.0;    // 0 on the low preset and phones: no brick, siding
 // Ground floors are shopfronts, the top gets a cornice, the base a contact shadow, and the window
 // grid fades to its average colour in the distance so it never shimmers.
 #include "res://scripts/light.gdshaderinc"
+#include "res://scripts/scan.gdshaderinc"
 varying vec3 wpos;
 varying flat vec3 wn;     // flat: these feed hashes, and a hair of interpolation error turned whole panes to static
 varying flat vec2 info;
@@ -17,58 +18,7 @@ varying vec2 edge;   // UV2: metres along the wall, wall length + 1000 per insid
 varying flat float span;   // UV2.y again, the same for the whole wall
 void vertex() { wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; wn = NORMAL; info = UV; edge = UV2; span = UV2.y; }
 
-float h1(float x) { float y = fract(x * 0.1031); y *= y + 33.33; y *= y + y; return fract(y); }
-float h2(vec2 p) { vec3 q = fract(p.xyx * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }  // sin-free: sin() hash streaks 30+ km out (Langley)
-// Anti-aliased box: 1 inside [a, b], 0 outside, edges softened by the pixel footprint.
-float band(float x, float a, float b, float fw) {
-	return smoothstep(a - fw, a + fw, x) * (1.0 - smoothstep(b - fw, b + fw, x));
-}
-
-// Interior mapping: trace the view ray into a box room behind the glass (no geometry). p is where the ray enters,
-// in metres across and up the opening; size is the room's width and height; r is the ray in facade space (z < 0 goes in).
-vec3 room(vec3 r, vec2 p, vec2 size, float depth, float rs, float lit, float office, float goods) {
-	vec3 inv = 1.0 / max(abs(r), vec3(1e-4)) * sign(r + vec3(1e-6));
-	float tx = ((r.x > 0.0 ? size.x : 0.0) - p.x) * inv.x;
-	float ty = ((r.y > 0.0 ? size.y : 0.0) - p.y) * inv.y;
-	float tz = -depth * inv.z;
-	float t = min(tx, min(ty, tz));
-	vec3 hit = vec3(p, 0.0) + r * t;
-	vec3 wallc = mix(vec3(0.52, 0.55, 0.58), mix(vec3(0.36, 0.45, 0.5), vec3(0.45, 0.38, 0.42), h1(rs + 2.0)), step(0.6, h1(rs + 1.0)));
-	vec3 floorc = mix(vec3(0.2, 0.13, 0.08), vec3(0.22, 0.23, 0.25), step(0.5, h1(rs + 3.0)) + office);
-	vec3 ceilc = vec3(0.5, 0.52, 0.54);
-	vec3 c;
-	if (tz <= tx && tz <= ty) {
-		c = wallc;
-		vec2 uv = hit.xy / size;
-		float furn = step(uv.y, mix(0.22, 0.38, h1(rs + 4.0))) * step(abs(uv.x - h1(rs + 5.0)), 0.3);  // a sofa, desk or shelf
-		c = mix(c, mix(vec3(0.12, 0.13, 0.16), vec3(0.3, 0.16, 0.12), h1(rs + 6.0)), furn);
-		float art = step(abs(uv.x - 0.5), 0.12) * step(abs(uv.y - 0.62), 0.1) * step(0.5, h1(rs + 7.0)) * (1.0 - office);
-		c = mix(c, vec3(0.6, 0.3, 0.2) * h1(rs + 8.0) + 0.15, art);
-		if (goods > 0.5) {  // a shop's back wall: shelves of stock, a counter in front
-			vec2 g = vec2(hit.x / 0.42, hit.y / 0.45); float k = h2(floor(g) + rs);
-			vec3 stock = mix(mix(vec3(0.34, 0.12, 0.09), vec3(0.08, 0.17, 0.26), step(0.33, k)), mix(vec3(0.42, 0.42, 0.40), vec3(0.12, 0.24, 0.15), step(0.8, k)), step(0.55, k));
-			float on = step(0.12, fract(g.y)) * step(fract(g.y), 0.25 + 0.65 * h1(k * 91.0)) * step(0.06, fract(g.x)) * step(uv.y, 0.8);
-			c = mix(c, mix(wallc * 0.45, stock, on), step(uv.y, 0.82));
-		}
-	} else if (ty <= tx) {
-		c = r.y > 0.0 ? ceilc : floorc;
-		if (r.y > 0.0 && office > 0.5) c += step(0.82, fract(hit.x * 0.5)) * step(0.7, fract(hit.z * 0.4)) * 0.5;  // ceiling light panels
-	} else {
-		c = wallc * 0.85;
-	}
-	float deep = clamp(-hit.z / depth, 0.0, 1.0);
-	vec3 light = mix(vec3(1.0, 0.84, 0.62), vec3(0.92, 0.97, 1.0), max(office, goods * 0.6));
-	return c * mix(1.0, 0.5, deep) * mix(0.62, 1.1, lit) * mix(vec3(1.0), light, lit);  // daylight reaches unlit rooms too
-}
-
-// What a pane mirrors: the sky going up, and below it the uneven roof line of whatever stands across the street.
-vec3 mirrored(vec3 r, float soft) {
-	float a = atan(r.x, r.z) * 5.0; float i = floor(a); float f = fract(a);
-	float roof = mix(h1(i), h1(i + 1.0), smoothstep(0.96 - soft, 1.0, f)) * 0.34 + 0.05;
-	vec3 sky = mix(vec3(0.50, 0.58, 0.66), vec3(0.13, 0.25, 0.42), smoothstep(0.0, 0.75, r.y));
-	vec3 block = mix(vec3(0.055, 0.065, 0.078), vec3(0.13, 0.14, 0.15), h1(i + 7.0));
-	return mix(block, sky, smoothstep(roof - 0.01 - soft, roof + 0.01 + soft, r.y)) * mix(1.0, 0.07, night);
-}
+#include "res://scripts/room.gdshaderinc"
 
 void fragment() {
 	float seed = info.x, top = info.y;
@@ -81,6 +31,10 @@ void fragment() {
 		float seam = 1.0 - smoothstep(0.02, 0.05 + fwidth(wpos.x), abs(fract(wpos.x / 2.0) - 0.5) * 2.0);
 		ALBEDO = mix(deck, base * 0.5, 0.2) * (0.86 + 0.2 * n) * (1.0 - 0.2 * seam * (1.0 - smoothstep(0.1, 0.5, fwidth(wpos.x))));
 		ROUGHNESS = 0.95; SPECULAR = 0.2;
+		if (scans > 0.0) {
+			vec3 sb; ALBEDO *= scan(wpos.xz / 2.2, GRAVEL, sb);
+			if (wn.y > 0.97) NORMAL = normalize((VIEW_MATRIX * vec4(sb.x * 0.8, 1.0, -sb.y * 0.8, 0.0)).xyz);
+		}
 		if (wn.y < 0.97) {  // a house's pitched roof: its own shingle colour in courses 25 cm apart
 			float course = 0.8 + 0.2 * smoothstep(0.0, 0.12, fract(wpos.y * 4.0));
 			ALBEDO = base * (0.85 + 0.15 * n) * course; ROUGHNESS = 0.9;
@@ -141,7 +95,7 @@ void fragment() {
 		float near = 1.0 - far;
 		float x0 = 0.5 - wfrac * 0.5, y0 = 0.5 - hfrac * 0.5 + 0.08;
 		float u = (lx - x0) / wfrac, v = (ly - y0) / hfrac;           // 0..1 across the window opening
-		float lit = step(0.7 - 0.3 * night, h2(cell * 1.31 + seed * 13.0));  // more rooms on after dark
+		float lit = step(0.7 - 0.12 * night, h2(cell * 1.31 + seed * 13.0));  // more rooms on after dark
 		// Set the glass back into the wall: follow the ray to the pane, and where it meets the side, head or sill first, show that.
 		vec2 open = vec2(bw * wfrac, fh * hfrac); float reveal = 0.0; float shade = 1.0;
 		float deep = mix(0.24, 0.05, tower) * near;
@@ -164,9 +118,16 @@ void fragment() {
 			g2 = mix(g2, vec3(0.30, 0.31, 0.33), step(0.9, r) * (1.0 - tower) * step(0.35, v));  // blinds half down
 			g2 *= 1.0 - 0.45 * smoothstep(0.80, 1.0, v0) * (1.0 - tower);  // the head's shadow on the glass
 			glass = mix(glass, g2, near);
-			EMISSION = inside * lit * (0.10 + 1.2 * night) * win * near * (1.0 - reveal);
+			// After dark every room has its own lamp: some bright, most low and warm, offices cooler.
+			vec3 bulb = mix(mix(vec3(1.0, 0.62, 0.30), vec3(1.0, 0.82, 0.58), h1(r * 91.0)), vec3(0.80, 0.92, 1.0), max(tower * step(0.45, h1(r * 17.0)), step(0.93, h1(r * 37.0))));
+			EMISSION = inside * lit * mix(vec3(0.10), bulb * mix(0.22, 0.95, pow(h1(r * 53.0 + 3.0), 2.0)), night) * win * near * (1.0 - reveal);
 		}
-		EMISSION += vec3(1.0, 0.8, 0.55) * 0.22 * night * win * far;  // far off, a lit window is a warm dot: the average of on and off
+		{
+			// Far off, windows are grouped until each group covers a few pixels, so a tower keeps a pattern of lit rooms and never crawls.
+			float lod = exp2(ceil(log2(max(max(fwx, fwy) * 3.0, 1.0)))); vec2 fc = floor(vec2(fx, fy) / lod); float fr = h2(fc * 1.7 + seed * 29.0 + lod);
+			vec3 fb = mix(vec3(1.0, 0.70, 0.40), vec3(0.78, 0.90, 1.0), step(0.62, h2(fc + seed * 7.0 + 3.0)));
+			EMISSION += fb * 0.85 * fr * fr * fr * fr * night * win * far;
+		}  // far off, a lit window is a warm dot: the average of on and off
 		// Frames, a centre mullion on wide bays, and a stone sill under each window.
 		float fu = fwx / wfrac, fv = fwy / hfrac;
 		float frame = (1.0 - band(u, 0.05, 0.95, fu) * band(v, 0.07, 0.93, fv)) + step(2.6, bw) * (1.0 - tower) * band(u, 0.485, 0.515, fu);
@@ -176,6 +137,7 @@ void fragment() {
 		if (brick > 0.5) {  // running bond, mortar lines fade out before they shimmer
 			float by = y / 0.077; float bx = along / 0.23 + 0.5 * mod(floor(by), 2.0);
 			float sharp = fine * (1.0 - smoothstep(0.15, 0.4, fwidth(by)));
+			sharp *= 1.0 - scans;   // the scan brings its own bricks
 			float mortar = (1.0 - band(fract(bx), 0.05, 0.95, fwidth(bx)) * band(fract(by), 0.1, 0.9, fwidth(by))) * sharp;
 			wall *= 0.85 + 0.3 * h2(vec2(floor(bx), floor(by))) * sharp;
 			wall = mix(wall, wall * 0.6 + 0.045, mortar * 0.8);
@@ -188,6 +150,11 @@ void fragment() {
 		if (fine > 0.5 && near > 0.01 && tower < 0.5) {  // rain runs off the sills and down the wall
 			float run = h2(vec2(floor(along / 0.07), seed + floor(fy))); float under = 1.0 - smoothstep(0.0, 0.15 + 0.7 * fract(run * 17.0), abs(ly - (y0 - 0.02)) * fh * step(ly, y0) + step(y0, ly) * 9.0);
 			wall *= 1.0 - 0.16 * near * step(0.5, run) * under * band(u0, 0.0, 1.0, fu);
+		}
+		vec3 sb = vec3(0.0, 0.0, 0.8);
+		if (scans > 0.0) {  // 17 courses a tile, 7.7 cm each; concrete and render in big soft panels
+			if (brick > 0.5) wall *= mix(vec3(1.0), scan(vec2(along / 1.55, -y / 1.31), BRICK, sb), 0.9);
+			else if (house < 0.5) wall *= mix(vec3(1.0), scan(vec2(along, -y) / 3.4 + seed, CONCRETE, sb), 0.55);
 		}
 		wall *= 0.94 + 0.1 * h2(vec2(floor(fy), seed));          // floor-to-floor weathering
 		float cornice = smoothstep(top - 0.9, top - 0.6, y) * step(y, top - 0.15);
@@ -222,7 +189,7 @@ void fragment() {
 				float F = 0.07 + 0.93 * pow(1.0 - clamp(dot(Nw, vw), 0.0, 1.0), 5.0);
 				shopc = mix(shopc, mix(si * 0.55, sky, clamp(F, 0.0, 1.0)), near);
 				float clear = near * (1.0 - max(max(bars, leaf), hidden));
-				EMISSION += si * (0.10 + 0.55 * night) * sf * clear;
+				EMISSION += si * mix(vec3(0.10), mix(vec3(1.0, 0.74, 0.46), vec3(0.95, 0.97, 1.0), step(0.6, h1(unit * 7.0 + seed))) * mix(0.28, 0.75, h1(unit * 3.0 + seed * 5.0)), night) * sf * clear;
 				shopc = mix(shopc, paint * 0.9 + 0.012, near * max(bars, leaf)); shopc = mix(shopc, paint * 0.5, near * hidden);
 			}
 			shopc *= 1.0 - 0.4 * near * smoothstep(2.5, 3.0, y);
@@ -240,7 +207,8 @@ void fragment() {
 		col *= mix(0.55, 1.0, smoothstep(0.0, 0.5, y)) * mix(0.80, 1.0, smoothstep(0.0, 3.0, y)) * mix(0.84, 1.0, smoothstep(2.0, 24.0, y)) * cao;
 		col = toned(col); ALBEDO = col;
 		EMISSION += bounced(col, smoothstep(0.0, 18.0, y)) * (1.0 - 0.5 * g);
-		ROUGHNESS = mix(0.85, 0.16, g);
+		if (scans > 0.0) NORMAL = normalize((VIEW_MATRIX * vec4(Nw + (T * sb.x + vec3(0.0, sb.y, 0.0)) * 0.9 * (1.0 - g), 0.0)).xyz);
+		ROUGHNESS = mix(clamp(sb.z, 0.5, 0.95), 0.16, g);
 		SPECULAR = mix(0.35, 0.6, g);
 	}
 }

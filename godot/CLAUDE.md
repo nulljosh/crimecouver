@@ -1,6 +1,6 @@
 # Crimecouver, Godot build
 
-Godot 4.7, Mobile renderer, GL fallback. `main.tscn` is one Node3D running `main.gd`; every other node is built in code at runtime.
+Godot 4.7: CI builds and ships 4.7.2, the Mac Mini runs 4.8, so nothing here may need 4.8. Forward+ on strong computers ("HD lighting", `main._full_look()`), Mobile on the rest and on phones, GL in the browser and as fallback. `engine_pick.gd` picks on the first launch and writes `user://video.cfg`. `main.tscn` is one Node3D running `main.gd`; every other node is built in code at runtime.
 Deeper reference: `docs/tech/godot-architecture.md`. Look and feel: `docs/design/style.md`. Missions to build: `docs/design/story.md`.
 
 ## Scripts (godot/scripts)
@@ -16,7 +16,11 @@ Deeper reference: `docs/tech/godot-architecture.md`. Look and feel: `docs/design
 - `city._dressing()`: awnings over shop bays and balconies under windows, placed on building.gdshader's grid (its hash ported as `_h1`), street-facing walls only, MultiMeshes per chunk culled at 280 to 300 m.
 - Day, night and weather live in `main.gd`: `clock` (24 real minutes a day), `DAY_KEYS` and `_daylight()` set sky, sun or moon, fog and ambient every 4 s; `rain` and `_weather()` grey it down and draw `rain.gdshader` streaks on two cylinders round the camera. Both ride along in saves and handoffs. QA keeps 1 pm and dry unless `--hour 21` or `--rain`.
 - Headless QA never compiles shaders. The Web build workflow compiles them under xvfb with GL and fails on `SHADER ERROR`, before anything deploys.
-- `props.gd`: MultiMesh trees and lamps, landmarks (Harbour Centre, Canada Place, BC Place, Science World), North Shore mountains, real shop signs from `pois`, clouds and gulls. `props.at(lat, lon)` converts to map metres.
+- `props.gd`: MultiMesh trees and lamps, landmarks (Harbour Centre, Canada Place, BC Place, Science World), real shop signs from `pois`, clouds and gulls. `props.at(lat, lon)` converts to map metres. A lamp is a painted pool on the ground (`pool.gdshader`) plus six real lights that follow the camera from lamp to lamp (`_lamplight`) and touch only layer 2: people and cars (`action.lamplit`).
+- `terrain.gdshader` and `props._mountains()`: the real mountains from `assets/terrain.bin` (`tools/terrain.py`), drawn at one depth behind everything. `props.height_at(p)` is the real ground height. `main._far_light()` gives them the sun and haze.
+- `scan.gdshaderinc`: photo-scanned detail for roads, ground and walls (`assets/scan_*.jpg`, `tools/scans.py`, ambientCG CC0). `city.scanned()` makes the materials. Not in the browser build, off on the low preset.
+- `tools/heights.py` fills default building heights from the city's 2009 LiDAR footprints. Rerun it after regenerating any map, then `tools/godot_data.py`.
+- `posters.gd`: stages and shoots the loading, opening and menu pictures (`--qa <path> --posters`), `tools/posters.py` grades them into `assets/art/`. Reshoot after any big graphics change.
 - `action.gd`: everything on the street. Pedestrians, parked cars, driving, pistol, wanted stars, VPD cruisers, and the missions: a `MISSIONS` data table and one step runner (`run_mission`, `_mission`, `_enter`). The `auto` dict fakes input for the demo.
 - `life.gd` (`action.folk`): witnesses, street scenes, the feed. A crime goes through `folk.seen(level, at)`, not `crime()`: a cruiser in sight lands the stars at once, else the nearest walker who saw it calls for `CALL` seconds. `stage(kind)` puts on one of `SCENES`; people in one have role `scene`. `post(key)` adds a feed line from `POSTS`. No scenes in demos. QA: `_qa_life`; reel `--demo --life`.
 - `maker.gd` (`main.maker`): missions players write in plain lines. `parse(text)` gives a def for `action.run_mission` or errors by line; `find(name)` looks up a place. A new line type goes in `parse` and in `HELP` (QA runs every line of it). QA: `_qa_maker`.
@@ -30,9 +34,9 @@ Deeper reference: `docs/tech/godot-architecture.md`. Look and feel: `docs/design
 - `aim.gd`: SkeletonModifier3D that lays a two-handed pistol stance over any clip.
 - `minimap.gd`: radar and full map (M). Map rasterised once in a SubViewport, shown through a shader; metres per pixel grow on big maps (the corridor) to stay under 8192 px.
 - `net.gd`: other players (Settings > Game > Play online, off by default, never in QA), over the relay in `worker.js` that `site/city.html` also uses. Positions on the wire are downtown metres; `convert_spot()` moves them to this map. Bodies only within 400 m. On foot you can't walk through a player on foot (`keep_apart()` moves only you); their cars aren't solid. QA: `_qa_online`.
-- `ui.gd`: CanvasLayer for loading card, opening, title, pause, settings and HUD labels. Holds the COMIC ink shader.
+- `ui.gd`: CanvasLayer for loading card, opening, title, pause, settings and HUD labels. `ART` lists the pictures and their lines, `TIPS` the tips.
 - `audio.gd`: Master, Music and SFX buses, title theme, rain bed, footsteps, gulls, UI clicks, and the score (`_score`): cruise in cars, mission loop, chase stems by stars. Music comes from `tools/make_music.py` (see `docs/design/music.md`).
-- `engine_pick.gd`: autoload. Hands off to the Unreal app on Apple Silicon with 16 GB if it is installed. Skipped with `-- --engine=godot` or `--qa`.
+- `engine_pick.gd`: autoload. Hands off to the Unreal app on Apple Silicon with 16 GB if it is installed, and picks HD lighting on the first launch (`can_run_hd`, `set_hd`, `user://video.cfg`). Skipped with `-- --engine=godot` or `--qa`.
 
 ## The Lower Mainland (areas and handoff)
 - Every town is its own map in `data/` (`python3 tools/godot_data.py` copies them from `site/data/` and writes `data/areas.json`: origin, scale and road bounds of each). `corridor` is Highway 1 and the big roads from the North Shore to Chilliwack at half scale; `tools/corridor_links.py` adds the roads into White Rock, Richmond, Abbotsford and Harrison.

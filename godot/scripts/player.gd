@@ -287,6 +287,7 @@ func _borrow_anims(path: String) -> void:
 ## Pure-white albedo (sneakers, collars) blows out under the filmic sun, so it's toned to a soft off-white.
 func _materials() -> void:
 	for mi in model.find_children("*", "MeshInstance3D", true, false):
+		mi.layers |= 2  # street lamps light people and cars (props._lamplight)
 		var mesh: Mesh = mi.mesh
 		for i in mesh.get_surface_count():
 			var m := mesh.surface_get_material(i)

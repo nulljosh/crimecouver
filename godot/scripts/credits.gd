@@ -2,9 +2,10 @@ extends RefCounted
 ## What the Credits screen says. Every asset that ships from someone else is named here with its licence.
 const LINES := [
 	["CRIMECOUVER", "A Scold game by Joshua Trommel"],
-	["THE CITY", "Map data from OpenStreetMap contributors, under the Open Database License (ODbL) 1.0. openstreetmap.org/copyright\n\nSome building footprints from the Overture Maps Foundation (OpenStreetMap, Microsoft and Google footprints), ODbL 1.0. overturemaps.org\n\nThe game's own map files are made from that data and are free to anyone under the same licence, at github.com/nulljosh/crimecouver"],
+	["THE CITY", "Map data from OpenStreetMap contributors, under the Open Database License (ODbL) 1.0. openstreetmap.org/copyright\n\nSome building footprints from the Overture Maps Foundation (OpenStreetMap, Microsoft and Google footprints), ODbL 1.0. overturemaps.org\n\nBuilding heights in Vancouver contain information licensed under the Open Government Licence - Vancouver. opendata.vancouver.ca\n\nMountains from the Terrain Tiles on AWS (Mapzen): SRTM and 3DEP elevation courtesy of the U.S. Geological Survey, and Canadian elevation that contains information licensed under the Open Government Licence - Canada\n\nThe game's own map files are made from that data and are free to anyone under the same licence, at github.com/nulljosh/crimecouver"],
 	["WEATHER", "Data Source: Environment and Climate Change Canada"],
-	["PEOPLE, CARS AND PICTURES", "Some of the people, vehicles, animations and painted pictures were made with AI image and 3D tools (Higgsfield, Meshy and Hyper3D Rodin) for this game. Nothing is made by AI while you play."],
+	["PEOPLE, CARS AND PICTURES", "Some of the people, vehicles, and animations were made with AI image and 3D tools (Higgsfield, Meshy and Hyper3D Rodin) for this game. Nothing is made by AI while you play.\n\nThe pictures in the menus are shot in the game itself."],
+	["ROADS AND WALLS", "Photo-scanned asphalt, brick, concrete, grass and gravel from ambientCG, public domain (CC0). ambientcg.com"],
 	["MUSIC AND SOUND", "Every song and sound is made from scratch by the game's own tools. No samples, no recordings."],
 	["LETTERS", "Seawall and Seawall Text, drawn for this game."],
 	["A JOKE", "The streets are real. The story, the companies and the crimes are made up, and no business in Vancouver paid for this or approved it."],

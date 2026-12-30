@@ -13,8 +13,23 @@ const CAR_TURN := -PI / 2     # the sedan's nose points down -X
 # More traffic bodies made for the game (Higgsfield image, Meshy mesh): [path, length in metres, turn that
 # points the nose down -Z]. car_body() measures each once and fits it to the street: wheels on y = 0, centred.
 const BODIES := {"taxi": ["res://assets/cars/taxi.glb", 4.6, -PI / 2], "van": ["res://assets/cars/van.glb", 5.6, -PI / 2]}
-const MAX_PEDS := 32
+const MAX_PEDS := 32  # on an ordinary computer in the middle of the day: times busy()
 const MAX_CARS := 14
+## How full the streets are through the day: rush hours, a slow evening, nobody at 4 am. Strong computers (HD lighting) get
+## 1.75 times the people and cars.
+const HOURS := [[0.0, 0.6], [2.0, 0.4], [5.0, 0.4], [8.0, 1.15], [10.0, 1.0], [16.0, 1.0], [17.5, 1.2], [20.0, 1.0], [22.0, 0.8], [24.0, 0.6]]
+static func busy_at(h: float) -> float:
+	for i in HOURS.size() - 1:
+		var a: Array = HOURS[i]; var b: Array = HOURS[i + 1]
+		if h <= float(b[0]): return lerpf(a[1], b[1], (h - float(a[0])) / (float(b[0]) - float(a[0])))
+	return 0.6
+func busy() -> float: return busy_at(main.clock) * (1.75 if EnginePick.is_hd() and int(main.settings.quality) > 0 else 1.0)
+
+## True if someone turning up at q would be seen doing it: in shot and close. A street that is still nearly empty (you
+## just got here) fills regardless.
+func _seen(q: Vector2, close: float) -> bool:
+	var cam := get_viewport().get_camera_3d()
+	return cam != null and Vector2(cam.global_position.x, cam.global_position.z).distance_to(q) < close and cam.is_position_in_frustum(Vector3(q.x, 1.0, q.y))
 const SPAWNS_PER_TICK := 3  # new walkers and new cars per _populate tick (a second): a refill spreads over a few seconds
 const SPAWN_GAP := 0.15     # seconds between two of them: building one is slow, so never two in a frame
 
@@ -167,7 +182,7 @@ func _populate(dt: float) -> void:
 		if city.road_dist(cp, 3.0) > 2.6: continue
 		var in_shot: bool = cam != null and cam.is_position_in_frustum(c.global_position)
 		if tt > 120.0 or tt > 20.0 and not in_shot: c.queue_free(); cars.erase(c); towed += 1
-	walk_spots = city.road_points_near(me, 70.0); walk_spots.shuffle()
+	walk_spots = city.road_points_near(me, 90.0); walk_spots.shuffle()
 	park_spots = city.road_points_near(me, 120.0); park_spots.shuffle()
 	due = SPAWNS_PER_TICK * 2; due_t = 0.0  # the first on the next physics step, so all six fit in the second
 
@@ -181,18 +196,18 @@ func _spawn_due(dt: float) -> void:
 	else: _spawn_parked(here())
 
 func _spawn_walker(me: Vector2) -> void:
-	if peds.size() >= MAX_PEDS or "--nopeds" in OS.get_cmdline_user_args(): return  # --nopeds: route-only QA films
+	if peds.size() >= int(MAX_PEDS * busy()) or "--nopeds" in OS.get_cmdline_user_args(): return  # --nopeds: route-only QA films
 	while not walk_spots.is_empty():
 		var q: Vector2 = walk_spots.pop_back(); var d := q.distance_to(me)
-		if d < 15.0 or d > 110.0: continue
+		if d < 15.0 or d > 110.0 or peds.size() > 12 and _seen(q, 60.0): continue
 		var s: Vector2 = preload("res://scripts/player.gd").curb(city, q)
 		if s != q: add_ped(s); return
 
 func _spawn_parked(me: Vector2) -> void:
-	if cars.size() >= MAX_CARS: return
+	if cars.size() >= int(MAX_CARS * busy()): return
 	while not park_spots.is_empty():
 		var q: Vector2 = park_spots.pop_back(); var d := q.distance_to(me)
-		if d < 8.0 or d > 160.0: continue
+		if d < 8.0 or d > 160.0 or cars.size() > 5 and _seen(q, 90.0): continue
 		var ok := true
 		for c in cars: if Vector2(c.global_position.x, c.global_position.z).distance_to(q) < 12.0: ok = false
 		if ok:
@@ -269,7 +284,7 @@ func add_ped(at: Vector2, role := "") -> Dictionary:
 		ap = f[0]; _clips(ap)
 		if ap.has_animation("Casual_Walk"): ap.get_animation("Casual_Walk").loop_mode = Animation.LOOP_LINEAR; ap.play("Casual_Walk"); ap.seek(randf() * 1.0, true)
 	_dress(n, randf(), PED_TOP.get(PEDS[pick].get_file().get_basename(), ""))  # (the shader also drops the metallic the export leaves on)
-	_kit(n)
+	_kit(n); lamplit(n)
 	var p := {"node": n, "anim": ap, "dir": d, "speed": 1.2 + randf() * 0.4, "dead": false, "t": 0.0, "role": role}
 	if role == "thief":
 		var tag := MeshInstance3D.new(); var cone := CylinderMesh.new(); cone.top_radius = 0.0; cone.bottom_radius = 0.18; cone.height = 0.35
@@ -319,6 +334,10 @@ func _boat_body() -> Node3D:
 	b.add_child(bow); bow.rotation = Vector3(-PI / 2, 0, 0); bow.position = Vector3(0, 0.15, -2.95)
 	return b
 
+## People and cars also sit on layer 2, which is all the street lamps' real lights touch (props._lamplight).
+static func lamplit(n: Node) -> void:
+	for v: VisualInstance3D in n.find_children("*", "VisualInstance3D", true, false): v.layers |= 2
+
 ## Physics interpolation: a node moved on the physics tick (60 Hz) is drawn between its last two spots, so it glides
 ## at any frame rate instead of stepping. Call after placing it, so it doesn't streak in from where it was made.
 ## Headlights: two beams on whatever car you're in, up from dusk (or under a dark rain sky), so the road ahead isn't black at night.
@@ -341,6 +360,7 @@ func headlights() -> void:
 	for s in lamps.get_children(): (s as SpotLight3D).light_energy = 3.2 * dark
 
 func smooth(n: Node3D) -> void:
+	lamplit(n)
 	n.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_ON; n.reset_physics_interpolation()
 
 func add_car(at: Vector2, dir: Vector2, kind := "sedan") -> Node3D:

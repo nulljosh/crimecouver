@@ -6,8 +6,10 @@ extends SceneTree
 const PACKS := {
 	"street": ["cars/*", "peds/ped_f*", "peds/ped_m*", "peds/ped_b*", "peds/ped_j*", "peds/ped_w*", "peds/ped_t*"],
 	"heroes": ["dad*", "ben*", "sarah*"],
-	"art": ["art/dad.jpg*", "art/key-art.png*", "art/panel1.jpg*", "art/panel2.jpg*", "art/panel3.jpg*", "art/heist.jpg*", "art/getaway.jpg*"],
+	"art": ["art/joshua.jpg*", "art/sarah.jpg*", "art/ben.jpg*", "art/dad.jpg*", "art/getaway.jpg*", "art/skyline.jpg*", "art/run.jpg*", "art/night.jpg*"],
 	"music": ["audio/radio_*", "audio/music_*"]}
+
+const NEVER := ["scan_*"]  # desktop and phone apps only: the browser's streets are drawn without the photo scans
 
 func _init() -> void:
 	var out: String = OS.get_cmdline_user_args()[0]; var bad := false; var files := _imports("res://assets/")
@@ -19,6 +21,7 @@ func _init() -> void:
 		for n in PACKS:
 			if PACKS[n].any(func(p: String) -> bool: return f.trim_prefix("res://assets/").match(p)): where[f] = n
 		var res := f.trim_prefix("res://").trim_suffix(".import"); var left_out: bool = skip.any(func(p: String) -> bool: return res.match(p))
+		if left_out and NEVER.any(func(p: String) -> bool: return f.trim_prefix("res://assets/").match(p)): continue
 		if left_out != where.has(f): print("FAIL ", res, " is in ", "no pack" if left_out else "the main pack and a late one"); bad = true
 	for n in PACKS:
 		var pk := PCKPacker.new(); var path := out.path_join(n + ".pck"); pk.pck_start(path); var count := 0

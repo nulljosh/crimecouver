@@ -4,7 +4,7 @@ How the Godot build looks and sounds as of v2.3.2, and the rules for anything ne
 
 ## The feel
 
-An open-world crime game's loading screens, set in Vancouver. Inked comic panels in a grid with black gutters, a loud condensed wordmark, one hot red, and the live city behind it all. In game it is a clear Vancouver day: grey concrete, teal glass towers, West Coast houses, the North Shore mountains to the north.
+An open-world crime game's loading screens, set in Vancouver. Full-screen pictures shot in the game itself, a loud condensed wordmark, one hot red, type standing on a shadow at the edge.
 
 ## Type
 - **Display: Seawall** (`godot/assets/Seawall.ttf`), our own face. Capitals only. The wordmark, screen titles, mission banners, red tags, shop signs in the world. Hard black outline, about size / 9.
@@ -55,11 +55,11 @@ Muzzle flash #ffd27a, thief tag #e8343a, the hard drive #15161a with a #3aa0ff g
 White and cool greys, plus a real palette. Never beige, sand, cream or warm-paper neutrals as backgrounds or surfaces. `PAPER` (#f3f1ec) is only for text on dark. New greys should lean cool (blue-grey), like the city and map greys above.
 
 ## Screens
-- **Loading card**: one big inked panel of the key art, the wordmark bottom right, and the tip strip along the bottom (red TIP tag, a joke, a spinner, LOADING, a red progress bar).
-- **Opening** (about 9 s, any key skips): the bar fills and reads READY, five inked panels slam into a grid one at a time with a red JAYBULB PRESENTS panel, the grid falls away to the city from the air, a red VANCOUVER, BRITISH COLUMBIA tag, then the wordmark lands over a scrim.
-- **Title**: a comic grid. Left, the menu on asphalt (kicker, wordmark, "Welcome to Vancouver. Don't get caught.", Continue with a save line, New game, Settings, Quit). Top right, a window onto the live city with a DOWNTOWN, LIVE tag. Bottom right, three panels that swap art every few seconds. Tips rotate every 7 s.
+- **Loading card**: the crew walking at you in the rain, full screen, the wordmark bottom left, and the tip strip along the bottom (red TIP tag, a tip, a spinner, LOADING, a thin red bar).
+- **Opening** (about 9 s, any key skips): READY, a red SCOLD PRESENTS card, a hard cut to each hero with a name and one line, the getaway, then the real city from the air and the wordmark.
+- **Title**: one picture full screen, changing every 8 seconds with a slow push in. The kicker, wordmark and menu stand on a shadow down the left. On a phone held upright the picture is on top and the menu below.
 - **Pause and settings**: a dark shade over the frozen game, a big Seawall title, a pink double rule, an asphalt card. Buttons are transparent until hovered or focused, then solid red.
-- **Comic panels**: art from `assets/art/` (key-art.png crops, dad.jpg, panel0 to 3, heist, getaway) inked by the `COMIC` shader in `ui.gd`: Sobel outlines, flat colour bands, halftone dots in the shadows, gentle saturation. Each panel has a 3 px white keyline and drifts slowly inside its cell.
+- **Pictures**: `posters.gd` stages them in the game (`--qa <path> --posters`), `tools/posters.py` grades them into `assets/art/`. Reshoot them after any big change to the graphics. No drawn cartoons, no AI renders.
 - **HUD**: hero and street top left (Seawall, outlined), stars top right, objective along the bottom, banners across the middle in yellow Seawall, round radar bottom left, small control hints at the very bottom.
 
 ## Icon

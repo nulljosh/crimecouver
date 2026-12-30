@@ -9,5 +9,5 @@ lossy() { for f in "$@"; do [ -f "$f" ] || { echo "missing $f"; exit 1; }; sed -
 lossy art/*.import sedan_*.jpg.import
 cap 1024 sarah_body.jpg.import joshua_Image_0.webp.import dad_Image_0.jpg.import ben_Image_0.jpg.import
 cap 512 joshua_normal.webp.import joshua_Image_1.webp.import sarah_face.jpg.import dad_normal.png.import dad_Image_1.png.import cars/*.jpg.import sedan_*.jpg.import peds/*.jpg.import
-cap 1024 art/key-art.png.import art/panel*.jpg.import art/heist.jpg.import art/getaway.jpg.import
+cap 1280 art/*.jpg.import
 echo "web textures capped"

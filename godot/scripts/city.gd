@@ -61,7 +61,7 @@ func build(d: Dictionary) -> void:
 	for r in d.get("roads", []):
 		if Slice.due(): await Slice.rest()
 		for q in r.p: span = maxf(span, maxf(absf(q[0]), absf(q[1])))
-	_wall_mat = ShaderMaterial.new(); _wall_mat.shader = load("res://scripts/building.gdshader")
+	_wall_mat = scanned("res://scripts/building.gdshader")
 	_flat_mat = paint()
 	_ground()
 	_mask(d)
@@ -77,7 +77,7 @@ func build(d: Dictionary) -> void:
 		_index(_poly(src), _wet)
 		if Slice.due(): await Slice.rest()
 	await _flats(d.get("parks", []), Color("#55804a"), Y_PARK, _lawn)
-	_street_mat = ShaderMaterial.new(); _street_mat.shader = load("res://scripts/street.gdshader")
+	_street_mat = scanned("res://scripts/street.gdshader")
 	await _flats(d.get("lots", []), Color("#4b5056"), Y_LOT, _street_mat)   # no UVs: street.gdshader's bare asphalt
 	var t0 := Time.get_ticks_msec(); await _roads(d.get("roads", [])); stats.roads_ms = Time.get_ticks_msec() - t0
 	_port_mann(d.get("roads", []))
@@ -96,8 +96,8 @@ static func paint(tone := Color.WHITE, shy := 0.0) -> ShaderMaterial:
 
 func _ground() -> void:
 	var m := MeshInstance3D.new(); var p := PlaneMesh.new(); p.size = Vector2(1, 1) * maxf(20000.0, span * 2.0 + 4000.0)  # covers the whole map, corridor included
-	_land = ShaderMaterial.new(); _land.shader = load("res://scripts/ground.gdshader"); p.material = _land  # grass, not grey: fields, lawns and verges
-	_lawn = ShaderMaterial.new(); _lawn.shader = _land.shader  # parks: greener, and never paved
+	_land = scanned("res://scripts/ground.gdshader"); p.material = _land  # grass, not grey: fields, lawns and verges
+	_lawn = scanned("res://scripts/ground.gdshader")  # parks: greener, and never paved
 	_lawn.set_shader_parameter("lush", Vector3(0.247, 0.353, 0.204)); _lawn.set_shader_parameter("dry", Vector3(0.337, 0.400, 0.255))
 	m.mesh = p; m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(m)
 	var body := StaticBody3D.new(); var s := CollisionShape3D.new(); s.shape = WorldBoundaryShape3D.new(); body.add_child(s); add_child(body)
@@ -253,8 +253,9 @@ func _roads(roads: Array) -> void:
 			if len < 0.1: continue
 			var dir := (b - a) / len; var nrm := dir.orthogonal()
 			if not foot and kind != "service":
-				for j in int(len / 16.0):
-					var c := a + dir * (j + 0.5) * 16.0; var clear := true
+				var along := fposmod(8.0 - dist, 16.0)  # every 16 m of the street, however short the pieces it's drawn in
+				while along < len:
+					var c := a + dir * along; var clear := true; along += 16.0
 					var ck := _key(c.x, c.y, 25.0)
 					for ox in [-1, 0, 1]:
 						for oy in [-1, 0, 1]:
@@ -1065,7 +1066,17 @@ func _dressing(fronts: Array) -> void:
 		var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.visibility_range_end = 280.0; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(mi); balconies += bal[k].size()
 	print("city ", awnings, " awnings, ", balconies, " balconies")
 
+## A material on one of our shaders with the photo scans laid in (scan.gdshaderinc). The browser build doesn't carry them.
+func scanned(shader: String) -> ShaderMaterial:
+	var m := ShaderMaterial.new(); m.shader = load(shader); _scan_mats.append(m)
+	if ResourceLoader.exists("res://assets/scan_tint.jpg"):
+		m.set_shader_parameter("scan_tint", load("res://assets/scan_tint.jpg")); m.set_shader_parameter("scan_bump", load("res://assets/scan_bump.jpg"))
+		m.set_shader_parameter("scans", 1.0 if _view > 1000.0 else 0.0)
+	return m
+var _scan_mats: Array[ShaderMaterial] = []
+
 func set_view(d: float) -> void:
+	for m in _scan_mats: if m.get_shader_parameter("scan_tint"): m.set_shader_parameter("scans", 1.0 if d > 1000.0 else 0.0)
 	_view = d; _at = Vector2i.MAX  # stream() works out again what is in reach
 	for m: ShaderMaterial in [_wall_mat, _street_mat]:  # the low preset and phones see 1 km or less: the finest detail drops out with it
 		if m: m.set_shader_parameter("fine", 1.0 if d > 1000.0 else 0.0)

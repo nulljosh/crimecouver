@@ -291,12 +291,10 @@ func _dress() -> void:
 
 ## The menus' pictures. One that is still on its way shows the downtown panel and turns into itself when it lands. The comic
 ## sheet's panels are measured on the 3200 px original, and the browser's copy is smaller (tools/web_textures.sh).
-func art() -> void:
+func art() -> void:  # the crew stands in for the pictures still on their way
 	for a: Dictionary in main.ui.ART:
-		var here := ResourceLoader.exists(a.tex); var t: Texture2D = load(a.tex if here else "res://assets/art/panel0.jpg"); var key := "%s%s" % [a.tex, a.get("region", "")]
-		var at: AtlasTexture = main.ui._tex.get(key, AtlasTexture.new()); var k := t.get_width() / 3200.0
-		at.atlas = t; at.region = Rect2(a.region.position * k, a.region.size * k) if here and a.has("region") else Rect2(Vector2.ZERO, t.get_size())
-		main.ui._tex[key] = at
+		var t: Texture2D = load(a.tex if ResourceLoader.exists(a.tex) else main.ui.ART[0].tex); var at: AtlasTexture = main.ui._tex.get(a.tex, AtlasTexture.new())
+		at.atlas = t; at.region = Rect2(Vector2.ZERO, t.get_size()); main.ui._tex[a.tex] = at
 
 # --- start ----------------------------------------------------------------------
 

@@ -2,29 +2,32 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dr2fxvq2t70lc"
-path="res://.godot/imported/panel0.jpg-2e9625a28b4fe462b28211c78dbfd7d7.ctex"
+uid="uid://ck3gj7cs6p7lg"
+path="res://.godot/imported/sarah.jpg-655b5d103f35a751929f3c9eaaa79011.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/art/panel0.jpg"
-dest_files=["res://.godot/imported/panel0.jpg-2e9625a28b4fe462b28211c78dbfd7d7.ctex"]
+source_file="res://assets/art/sarah.jpg"
+dest_files=["res://.godot/imported/sarah.jpg-655b5d103f35a751929f3c9eaaa79011.ctex"]
 
 [params]
 
 compress/mode=0
 compress/high_quality=false
+compress/high_quality_mode=0
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=true
+mipmaps/generate=false
 mipmaps/limit=-1
+mipmaps/preserve_alpha_test_coverage=false
+mipmaps/alpha_test_threshold=0.5
 roughness/mode=0
 roughness/src_normal=""
 process/channel_remap/red=0

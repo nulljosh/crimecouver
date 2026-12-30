@@ -4,6 +4,16 @@ All the releases, newest first. Every version is tagged on GitHub with builds at
 
 ## Unreleased
 New: witnesses. A crime nobody sees costs you nothing. If someone sees it, they get their phone out and call it in, and the stars land when the call ends. Run into them or point a gun at them and they drop the phone. A cruiser that sees you still needs no call, and everybody hears an explosion.
+New: HD lighting. On a strong computer the game now uses its full renderer: soft contact shadows, reflections on wet roads, sharper shadows that reach further. Settings > Graphics turns it off.
+New: the real mountains. Every ridge from Cypress to Golden Ears and Mount Baker, from real elevation data, in the right place from any town, with the ski runs lit after dark.
+New: photo-scanned asphalt, brick, concrete, grass and roofs in the apps.
+New: street lamps light the road, and the people and cars under them. Windows glow in different colours, some dim, some bright.
+New: our own typeface, Seawall, in every menu, sign and page.
+New: the loading screen, the opening and the title are full-screen pictures shot in the game, with new tips.
+Better: about 2,600 downtown buildings that stood at a made-up 9 m now have the height the city measured, and garages are garage height.
+Better: haze stays at the far end of the view, so the streets are clear.
+Fix: streets drawn in short pieces, like Robson, had no trees and no street lamps.
+New: streets fill and empty with the clock. Rush hour is packed, 4 am is dead, and a strong computer gets nearly twice the people and cars. Nobody turns up out of thin air in front of you.
 New: the street has its own life. Every few minutes something happens near you: a fender bender, a traffic stop, a purse snatcher you can run down for $120, a fight over the bike lane, a busker with a crowd.
 New: the feed. People post about what you did, in the corner of the screen and on the pause menu.
 New, in beta: write your own missions. Pause > Your missions. One plain line per step ("drive to Canada Place in 2 minutes", "lose the cops"), using any street, corner, shop or landmark on the map. Copy one and send it to a friend.

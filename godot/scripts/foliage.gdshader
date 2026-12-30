@@ -5,8 +5,8 @@ render_mode cull_disabled;
 // gets the same holes). The MultiMesh instance colour picks the tree: r over 0.85 is a cherry in
 // blossom, g picks the kind: blue-green, fresh green, olive, a copper beech or a maple turning early. Crowns sway a little and dither out right next to the camera.
 #include "res://scripts/light.gdshaderinc"
-uniform vec3 leaf_dark = vec3(0.13, 0.23, 0.11);
-uniform vec3 leaf_light = vec3(0.37, 0.47, 0.22);
+uniform vec3 leaf_dark = vec3(0.17, 0.23, 0.14);
+uniform vec3 leaf_light = vec3(0.42, 0.48, 0.28);
 uniform vec3 bloom_dark = vec3(0.70, 0.44, 0.54);
 uniform vec3 bloom_light = vec3(0.93, 0.76, 0.81);
 varying vec3 lp;
@@ -33,8 +33,14 @@ void fragment() {
 	ivec2 px = ivec2(FRAGCOORD.xy) % 4;
 	float dith = (bayer[px.y * 4 + px.x] + 0.5) / 16.0;
 	if (dist < 5.5 && dith > smoothstep(2.0, 5.5, dist)) discard;  // the car camera passes through crowns: fade them early
-	float n = noise(lp * 3.3) * 0.62 + noise(lp * 8.1) * 0.38;
 	float facing = abs(dot(NORMAL, VIEW));
+	float n = noise(lp * 3.3) * 0.62 + noise(lp * 8.1) * 0.38;
+	float leaf = 1.0 - smoothstep(14.0, 45.0, dist);           // single leaves, up close
+	if (leaf > 0.01) {
+		n = mix(n, n * 0.62 + noise(lp * 23.0) * 0.38, leaf);
+		vec3 j = vec3(noise(lp * 11.0), noise(lp * 11.0 + 7.0), noise(lp * 11.0 + 13.0)) - 0.5;
+		NORMAL = normalize(NORMAL + (VIEW_MATRIX * vec4(j, 0.0)).xyz * 2.2 * leaf);   // each clump catches the light its own way
+	}
 	if (n > 0.36 + facing * 0.95) discard;                     // leafy silhouette
 	float bloom = step(0.85, kind.x);
 	float clump = smoothstep(0.3, 0.75, noise(lp * 1.4 + 3.0));

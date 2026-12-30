@@ -3,7 +3,7 @@ extends Node3D
 ## through buildings), wander at junctions, queue behind the car ahead, stop and honk for you, U-turn when the way
 ## stays blocked, and give up their car when you pull the driver out (E). action.gd owns this node and calls tick().
 
-const MAX := 14
+const MAX := 14            # in the middle of the day on an ordinary computer: times action.busy()
 const LANE := 1.25           # metres right of the centreline: clear of the oncoming lane and of cars parked at 3.2 m
 const NEAR := 230.0          # cars further than this from the hero are removed
 const LONG := 4.4            # bumper to bumper, for the overlap test (the sedan is 4.56 m long, 1.96 m wide)
@@ -79,7 +79,8 @@ func spawn(at_id: int) -> Dictionary:
 func populate(p: Vector2, n: int) -> void:
 	var ids: PackedInt32Array = action.main.map.points_near(p, 170.0)
 	var tries := 0
-	while n > 0 and cars.size() < MAX and tries < 40 and ids.size() > 0:
+	var most := int(MAX * action.busy())
+	while n > 0 and cars.size() < most and tries < 40 and ids.size() > 0:
 		tries += 1
 		var id := ids[randi() % ids.size()]; var q := _pos(id)
 		if q.distance_to(p) < 70.0: continue

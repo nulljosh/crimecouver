@@ -13,7 +13,7 @@ var signs: Array[Label3D] = []
 var towers: Array = []                # city.named: tower names, shown on the nearest ones
 var names: Array[Label3D] = []
 var sign_t := 0.0
-var far: Node3D          # mountains: follow the camera like a backdrop
+var far: Node3D          # the mountains
 var font: Font
 
 ## Map metres from lat/lon, same projection as the map data (origin 49.2833, -123.1187; +x east, +z south).
@@ -68,6 +68,37 @@ var lamp_mat: StandardMaterial3D
 ## Street lamps: a soft glow by day, bright heads at night (main._daylight).
 func set_night(n: float) -> void:
 	if lamp_mat: lamp_mat.emission_energy_multiplier = lerpf(0.4, 6.0, n)
+	lamp_n = smoothstep(0.25, 0.9, n)
+
+## Lamplight on people and cars: six real lights that sit in the six lamps nearest the camera. They only light layer 2
+## (action.smooth, player.wear): the ground has its painted pools (pool.gdshader), which cost next to nothing.
+var lamp_at := {}  # chunk -> lamps in it
+var lamp_n := 0.0
+var _bulbs: Array[OmniLight3D] = []
+var _bulb_t := 0.0
+func _lamplight(dt: float, eye: Vector2) -> void:
+	if _bulbs.is_empty():
+		for i in 6:
+			var l := OmniLight3D.new(); l.light_color = Color(1.0, 0.78, 0.52); l.omni_range = 15.0; l.omni_attenuation = 0.9; l.light_cull_mask = 2; l.visible = false; add_child(l); _bulbs.append(l)
+	for l in _bulbs: l.light_energy = move_toward(l.light_energy, 3.0 * lamp_n if l.visible else 0.0, dt * 6.0)
+	_bulb_t -= dt
+	if _bulb_t > 0.0: return
+	_bulb_t = 0.3
+	if lamp_n <= 0.0:
+		for l in _bulbs: l.visible = false
+		return
+	var near := []; var k := Vector2i(floori(eye.x / CHUNK), floori(eye.y / CHUNK))
+	for x in [-1, 0, 1]:
+		for y in [-1, 0, 1]: for p: Vector2 in lamp_at.get(k + Vector2i(x, y), []): if p.distance_squared_to(eye) < 3600.0: near.append(p)
+	near.sort_custom(func(a: Vector2, b: Vector2) -> bool: return a.distance_squared_to(eye) < b.distance_squared_to(eye)); near.resize(mini(near.size(), 6))
+	var free: Array[OmniLight3D] = []
+	for l in _bulbs:  # a light whose lamp is still near stays where it is
+		var at := Vector2(l.position.x, l.position.z)
+		if l.visible and at in near: near.erase(at)
+		else: free.append(l)
+	for l in free:
+		l.visible = not near.is_empty()
+		if l.visible: var p: Vector2 = near.pop_front(); l.position = Vector3(p.x, 5.6, p.y); l.light_energy = 0.0
 var hydrants := 0
 ## One mesh at many spots, split into chunks drawn within `see` metres. data: a Color per spot for the shader (INSTANCE_CUSTOM).
 func _mm(mesh: Mesh, xf: Array, see: float, data := []) -> void:
@@ -148,8 +179,8 @@ func build(city: Node) -> void:
 		var k := Vector2i(floori(p.x / CHUNK), floori(p.y / CHUNK))
 		if not cells.has(k): cells[k] = {"trees": [], "lamps": []}
 		var h := hash(Vector2i(roundi(p.x), roundi(p.y)))
-		if h % 5 == 0: cells[k].lamps.append(p)
-		elif h % 5 < 4: cells[k].trees.append(p)
+		if (i - 1) % 8 in [0, 5]: cells[k].lamps.append(p)  # kerb_pts come in pairs, one each side: a lamp every 32 m, sides taking turns
+		elif h % 8 > 0: cells[k].trees.append(p)
 	var trunk := _trunk(true)
 	var crown := _canopy(); far_crown = _canopy(true)
 	land = city; _wtrunk = _trunk(false); _wcrown = crown; _conifer = _fir(); _wnoise.seed = 7; _wnoise.frequency = 0.08
@@ -157,12 +188,14 @@ func build(city: Node) -> void:
 	pole.material = _mat(Color("#2b2e33"))
 	var head := BoxMesh.new(); head.size = Vector3(0.9, 0.12, 0.3)
 	var hm := _mat(Color("#fff1c9")); hm.emission_enabled = true; hm.emission = Color("#ffe6a0"); hm.emission_energy_multiplier = 1.2; head.material = hm; lamp_mat = hm
+	var pool := PlaneMesh.new(); pool.size = Vector2(30, 30); var pm := ShaderMaterial.new(); pm.shader = preload("res://scripts/pool.gdshader"); pool.material = pm
 	var n := 0
 	for k in cells:
 		if Slice.due(): await Slice.rest()
 		var c: Dictionary = cells[k]
 		_multi(trunk, c.trees, 1.3, true, k); _multi(crown, c.trees, 3.2, true, k, true)
 		_multi(pole, c.lamps, 3.0, false, k); _multi(head, c.lamps, 6.0, false, k)
+		if not c.lamps.is_empty(): _multi(pool, c.lamps, 0.1, false, k); lamp_at[k] = c.lamps
 		n += c.trees.size() + c.lamps.size()
 	if city.origin.is_equal_approx(Vector2(49.2833, -123.1187)): _landmarks()  # downtown's towers sit in downtown's coordinates
 	_mountains(); _sky_life()
@@ -302,19 +335,31 @@ func _geodesic(r: float, sub: int) -> ArrayMesh:
 	var m := StandardMaterial3D.new(); m.vertex_color_use_as_albedo = true; m.albedo_color = Color("#d4dbe2"); m.metallic = 0.85; m.roughness = 0.28
 	st.set_material(m); return st.commit()
 
-## The North Shore mountains: a ridge of dark blue peaks with snow caps, always to the north.
-func _mountains() -> void:
-	far = Node3D.new(); add_child(far)
-	var rock := StandardMaterial3D.new(); rock.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; rock.albedo_color = Color("#566b85"); rock.disable_fog = true
-	var snow := rock.duplicate(); snow.albedo_color = Color("#e9eef4")
-	for i in 16:
-		var h := 300.0 + float(hash(i * 77) % 260); var r := 520.0 + float(hash(i * 31) % 300)
-		var x := -3300.0 + i * 440.0 + float(hash(i * 13) % 160)
-		var m := CylinderMesh.new(); m.top_radius = 0.0; m.bottom_radius = r; m.height = h; m.radial_segments = 7; m.material = rock
-		var mi := MeshInstance3D.new(); mi.mesh = m; mi.position = Vector3(x, h * 0.5 - 20.0, -2550.0 - float(hash(i * 5) % 200)); mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; far.add_child(mi)
-		if h > 430.0:
-			var c := CylinderMesh.new(); c.top_radius = 0.0; c.bottom_radius = r * 0.24; c.height = h * 0.24; c.radial_segments = 7; c.material = snow
-			var ci := MeshInstance3D.new(); ci.mesh = c; ci.position = mi.position + Vector3(0, h * 0.385, 0); ci.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; far.add_child(ci)
+## The mountains, where they really are (tools/terrain.py, terrain.gdshader): the North Shore from downtown, Golden Ears
+## and Mount Baker from the valley. The rings of the grid follow the camera in steps.
+var far_mat: ShaderMaterial
+const LAND := [-123.75, -121.30, 48.65, 49.75, 1188, 816]  # west, east, south, north, pixels: as tools/terrain.py wrote it
+func _mountains(low := false) -> void:
+	var raw := FileAccess.get_file_as_bytes("res://assets/terrain.bin").decompress(LAND[4] * LAND[5] * 2, FileAccess.COMPRESSION_GZIP)
+	if raw.size() != LAND[4] * LAND[5] * 2: push_warning("no terrain.bin: no mountains"); return
+	var im := Image.create_from_data(LAND[4], LAND[5], false, Image.FORMAT_RH, raw)
+	var main: Node = land.get_parent(); var a: Vector2 = main.to_latlon(Vector2.ZERO); var b: Vector2 = main.to_latlon(Vector2(10000, 10000))
+	var size := Vector2(LAND[1] - LAND[0], LAND[3] - LAND[2])
+	far_mat = ShaderMaterial.new(); far_mat.shader = preload("res://scripts/terrain.gdshader")
+	far_mat.set_shader_parameter("heights", ImageTexture.create_from_image(im))
+	far_mat.set_shader_parameter("uv_at", Vector2(a.y - LAND[0], LAND[3] - a.x) / size)
+	far_mat.set_shader_parameter("uv_per_m", Vector2(b.y - a.y, a.x - b.x) / size / 10000.0)
+	far_mat.set_shader_parameter("k", 10000.0 / ((a.x - b.x) * 111200.0))
+	var g := PlaneMesh.new(); g.subdivide_width = 479 if low else 1079; g.subdivide_depth = 79 if low else 149; g.material = far_mat
+	var mi := MeshInstance3D.new(); mi.mesh = g; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.custom_aabb = AABB(Vector3.ONE * -9000.0, Vector3.ONE * 18000.0)  # always round the camera, never culled
+	far = mi; add_child(far)
+
+## How high the ground really is, in metres, at a spot on this map (0 at sea).
+func height_at(p: Vector2) -> float:
+	if far_mat == null: return 0.0
+	var im: Image = (far_mat.get_shader_parameter("heights") as ImageTexture).get_image(); var uv: Vector2 = far_mat.get_shader_parameter("uv_at") + p * far_mat.get_shader_parameter("uv_per_m")
+	return im.get_pixelv(Vector2i(clampi(int(uv.x * LAND[4]), 0, LAND[4] - 1), clampi(int(uv.y * LAND[5]), 0, LAND[5] - 1))).r
 
 ## Highway scenery (3.0): tall light standards every 80 m on a motorway's right shoulder, their heads lit at night
 ## with the street lamps, and BC's green guide signs every 1.4 km naming the next town ahead and how far it is in
@@ -439,7 +484,8 @@ func _fir() -> ArrayMesh:
 func _process(dt: float) -> void:
 	var cam := get_viewport().get_camera_3d()
 	if cam == null: return
-	if far: far.position = Vector3(cam.global_position.x, 0, cam.global_position.z)
+	if far: far.position = Vector3(snappedf(cam.global_position.x, 1500.0), 0, snappedf(cam.global_position.z, 1500.0))
+	_lamplight(dt, Vector2(cam.global_position.x, cam.global_position.z))
 	wood_t -= dt
 	if land and wood_t <= 0.0: wood_t = 0.25; _woods(Vector2(cam.global_position.x, cam.global_position.z))
 	_fly(dt, cam.global_position)
