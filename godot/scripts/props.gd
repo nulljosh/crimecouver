@@ -196,7 +196,7 @@ func build(city: Node) -> void:
 		if not cells.has(k): cells[k] = {"trees": [], "lamps": []}
 		var h := hash(Vector2i(roundi(p.x), roundi(p.y)))
 		if (i - 1) % 8 in [0, 5]: cells[k].lamps.append(p); _post(p)  # kerb_pts come in pairs, one each side: a lamp every 32 m, sides taking turns
-		elif h % 8 > 0: cells[k].trees.append(p); _post(p)
+		elif h % 8 > 0 and not city.wet(p): cells[k].trees.append(p); _post(p)   # nothing grows on a bridge
 	var trunk := Trees.trunk(); var pit := _pit()
 	var crown := Trees.crown(); far_crown = Trees.crown(true)
 	land = city; _wtrunk = trunk; _wcrown = far_crown; _conifer = Trees.fir(); _wnoise.seed = 7; _wnoise.frequency = 0.08
@@ -219,6 +219,7 @@ func build(city: Node) -> void:
 	for i2 in 36:
 		var l := Label3D.new(); l.font = font; l.font_size = 72; l.pixel_size = 0.011; l.outline_size = 18; l.outline_modulate = Color(0, 0, 0, 0.9)
 		l.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y; l.visible = false; add_child(l); signs.append(l)
+		var bd := MeshInstance3D.new(); var bq := BoxMesh.new(); bq.size = Vector3(6.0, 0.95, 0.18); bq.material = _mat(Color(["#1d2430", "#20302a", "#3a1f22", "#26282c", "#4a3a26"][i2 % 5])); bd.mesh = bq; bd.position.z = -0.12; bd.visible = false; l.add_child(bd)  # the box a store's sign is mounted on
 	for i3 in 16:  # building names: flat on the wall, readable from the street, invisible from behind
 		var l := Label3D.new(); l.font = font; l.font_size = 96; l.outline_size = 14; l.outline_modulate = Color(0, 0, 0, 0.55)
 		l.modulate = Color(0.96, 0.97, 0.98); l.double_sided = false; l.visible = false; add_child(l); names.append(l)
@@ -436,14 +437,15 @@ func _woods(c: Vector2) -> void:
 
 func _wood_cell(k: Vector2i) -> Node3D:
 	var d := clampf(_wnoise.get_noise_2d(k.x * 3.1, k.y * 3.1) * 0.5 + 0.5, 0.0, 1.0)
-	var n := 3 + int(40.0 * smoothstep(0.45, 0.8, d))   # outside mapped forest: open field, a few trees, or a copse
+	var n := (160 if land.brookswood else 3) + int(40.0 * smoothstep(0.45, 0.8, d))  # Brookswood is a town under tall firs   # outside mapped forest: open field, a few trees, or a copse
 	var firs := []; var broad := []
-	for i in 90:   # mapped forest (OSM wood) takes every candidate; elsewhere the first n
+	for i in (270 if land.brookswood else 90):   # mapped forest (OSM wood) takes every candidate; elsewhere the first n
 		var h := absi(hash(Vector3i(k.x, k.y, i)))
 		var p := Vector2((k.x + (h % 1000) / 1000.0) * WOOD, (k.y + ((h / 1000) % 1000) / 1000.0) * WOOD)
 		if i >= n and not land.in_woods(p): continue
-		if not land.open_land(p) or land.paved(p): continue  # no firs between the shops
-		if h % 10 < 7: firs.append(p)
+		if not land.open_land(p, 5.5 if land.brookswood else 9.0) or land.paved(p) or land.in_road(p, 1.0): continue  # no firs between the shops, or in the outside lane of a wide road
+		if land.brookswood and [Vector2(4.5, 0), Vector2(-4.5, 0), Vector2(0, 4.5), Vector2(0, -4.5)].any(func(o): return land.blocked(p + o)): continue  # boughs stay off the roofs
+		if h % 10 < (9 if land.brookswood else 7): firs.append(p)
 		else: broad.append(p)
 	if firs.is_empty() and broad.is_empty(): return null
 	if not _wood_posts.has(k):
@@ -460,8 +462,10 @@ func _wood_mm(root: Node3D, mesh: Mesh, pts: Array, y: float, tint: bool) -> voi
 	for i in pts.size():
 		var p: Vector2 = pts[i]; var h := absi(hash(Vector2i(roundi(p.x * 3.0), roundi(p.y * 3.0))))
 		var s := 0.75 + (h % 100) / 110.0
+		var tall: bool = land.brookswood and mesh == _conifer
+		if tall: s = 1.25 + (h % 100) / 105.0   # Douglas firs, 17 to 30 m
 		mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, (h % 628) / 100.0).scaled(Vector3.ONE * s), Vector3(p.x, y * s, p.y) - root.position))
-		if tint: mm.set_instance_color(i, Color(0.2 + (h % 7) / 40.0, (h % 13) / 12.0, 0.0) if mesh == _wcrown else Color.from_hsv(0.29 + (h % 9) / 200.0, 0.48, 0.30 + (h % 11) / 70.0))
+		if tint: mm.set_instance_color(i, Color(0.2 + (h % 7) / 40.0, (h % 13) / 12.0, 0.0) if mesh == _wcrown else Color.from_hsv(0.31 + (h % 9) / 200.0, 0.45, (0.17 if tall else 0.30) + (h % 11) / 90.0))
 	var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.visibility_range_end = WOOD_SEE; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; root.add_child(mi)  # woods are scenery past the shadow range
 
 func _process(dt: float) -> void:
@@ -484,7 +488,12 @@ func _process(dt: float) -> void:
 		var l := signs[i]
 		if i >= near.size(): l.visible = false; continue
 		var p: Array = near[i][1]
-		l.text = String(p[3]).to_upper(); l.modulate = SIGN_COL.get(p[2], Color("#f3f1ec")); l.position = Vector3(p[0], 4.6, p[1]); l.visible = true
+		l.text = String(p[3]).to_upper(); l.modulate = SIGN_COL.get(p[2], Color("#f3f1ec")); l.visible = true
+		var flat: bool = p.size() > 5; var board: MeshInstance3D = l.get_child(0); board.visible = flat
+		l.billboard = BaseMaterial3D.BILLBOARD_DISABLED if flat else BaseMaterial3D.BILLBOARD_FIXED_Y
+		l.position = Vector3(p[0] + p[4] * 0.32, 4.25, p[1] + p[5] * 0.32) if flat else Vector3(p[0], 4.6, p[1])
+		l.rotation.y = atan2(p[4], p[5]) if flat else 0.0; l.double_sided = not flat
+		l.pixel_size = clampf(5.4 / maxf(1.0, font.get_string_size(l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, l.font_size).x), 0.004, 0.0085) if flat else 0.011
 	var tn := []
 	for t in towers:
 		var d := c.distance_squared_to(t[1])

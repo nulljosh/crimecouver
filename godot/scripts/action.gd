@@ -205,7 +205,15 @@ func _spawn_walker(me: Vector2) -> void:
 		if s != q: add_ped(s); return
 
 func _spawn_parked(me: Vector2) -> void:
-	if cars.size() >= int(MAX_CARS * busy()): return
+	var lot: Array = city.stalls_near(me, 85.0)   # a lot near you fills up: up to 14 more cars, two stalls in five taken
+	if cars.size() >= int(MAX_CARS * busy()) + mini(14, int(lot.size() * 0.4)): return
+	lot.shuffle()
+	for s: Array in lot.slice(0, 6):
+		var q: Vector2 = s[0]; var d := q.distance_to(me)
+		if d < 8.0 or cars.size() > 9 and _seen(q, 40.0) or cars.any(func(c: Node3D) -> bool: return Vector2(c.global_position.x, c.global_position.z).distance_to(q) < 2.2): continue
+		var pc := add_car(q, s[1] * (1.0 if randf() < 0.8 else -1.0), "van" if randf() < 0.12 else "sedan", 0.0); pc.set_meta("kerb", true)
+		if pc.get_meta("kind") == "sedan": paint(pc, Color(traffic.PAINT[randi() % traffic.PAINT.size()]))
+		return
 	while not park_spots.is_empty():
 		var q: Vector2 = park_spots.pop_back(); var d := q.distance_to(me)
 		if d < 8.0 or d > 160.0 or cars.size() > 5 and _seen(q, 90.0): continue
@@ -328,16 +336,28 @@ func car_box(m: Node3D) -> AABB:
 ## The charter boat (False Creek): a white hull with a blue stripe, a pointed bow and a cabin aft. Bow is -Z, like the cars.
 func _boat_body() -> Node3D:
 	var b := Node3D.new()
-	var white := StandardMaterial3D.new(); white.albedo_color = Color("#f2f4f6"); white.roughness = 0.3
-	var blue := StandardMaterial3D.new(); blue.albedo_color = Color("#1f5fbf")
-	var glass := StandardMaterial3D.new(); glass.albedo_color = Color("#16202a"); glass.roughness = 0.08; glass.metallic = 0.4
-	var deck := StandardMaterial3D.new(); deck.albedo_color = Color("#a8814f"); deck.roughness = 0.8
-	var parts := [[Vector3(2.4, 0.9, 5.2), Vector3(0, 0.15, 0.6), white], [Vector3(2.42, 0.2, 5.22), Vector3(0, -0.15, 0.6), blue],
-		[Vector3(2.2, 0.06, 5.0), Vector3(0, 0.62, 0.6), deck], [Vector3(1.7, 0.95, 1.9), Vector3(0, 1.1, 1.3), white], [Vector3(1.72, 0.45, 1.6), Vector3(0, 1.25, 1.2), glass]]
-	for p in parts:
+	var mat := func(c: String, rough: float, metal := 0.0) -> StandardMaterial3D:
+		var m := StandardMaterial3D.new(); m.albedo_color = Color(c); m.roughness = rough; m.metallic = metal; m.cull_mode = BaseMaterial3D.CULL_DISABLED; return m
+	var white: Material = mat.call("#f2f4f6", 0.25); var blue: Material = mat.call("#1c4f96", 0.35); var teak: Material = mat.call("#8f6a3f", 0.8)
+	var dark: Material = mat.call("#1a2028", 0.4); var seat: Material = mat.call("#d9cdb8", 0.7); var glass: Material = mat.call("#16202a", 0.06, 0.4)
+	# The hull, stern to bow. Each row: z, half width and height of the rail, half width and height of the chine, keel height.
+	const RIBS := [[3.2, 1.12, 0.95, 0.92, -0.05, -0.30], [1.6, 1.20, 0.95, 1.0, -0.05, -0.36], [0.0, 1.20, 0.97, 1.0, -0.03, -0.38], [-1.4, 1.10, 1.03, 0.82, 0.03, -0.35], [-2.6, 0.78, 1.14, 0.46, 0.16, -0.22], [-3.4, 0.38, 1.24, 0.17, 0.36, 0.06], [-3.9, 0.02, 1.32, 0.01, 0.62, 0.44]]
+	var skin := func(m: Material, at: Callable) -> void:  # a band of hull between two lines, both sides; at(rib) gives the two lines on the right side
+		var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for side: float in [1.0, -1.0]: for i in RIBS.size() - 1:
+			var p: Array = at.call(RIBS[i]); var q: Array = at.call(RIBS[i + 1]); var f := Vector3(side, 1, 1)
+			for v: Vector3 in ([p[0], q[0], q[1], p[0], q[1], p[1]] if side > 0.0 else [p[0], q[1], q[0], p[0], p[1], q[1]]): st.add_vertex(v * f)
+		st.generate_normals(); var mi := MeshInstance3D.new(); mi.mesh = st.commit(); mi.material_override = m; b.add_child(mi)
+	var rail := func(r: Array, k: float) -> Vector3: return Vector3(lerpf(r[3], r[1], k), lerpf(r[4], r[2], k), r[0])
+	skin.call(white, func(r: Array) -> Array: return [rail.call(r, 1.0), rail.call(r, 0.35)])
+	skin.call(blue, func(r: Array) -> Array: return [rail.call(r, 0.35), rail.call(r, 0.0)])
+	skin.call(dark, func(r: Array) -> Array: return [rail.call(r, 0.0), Vector3(0, r[5], r[0])])
+	skin.call(white, func(r: Array) -> Array: return [rail.call(r, 1.0) * Vector3(0.88, 1, 1), rail.call(r, 1.0)])                         # the rail's flat top
+	skin.call(white, func(r: Array) -> Array: return [Vector3(0, r[2] + 0.03, minf(r[0], -1.3)), Vector3(r[1] * 0.9, r[2], minf(r[0], -1.3))])   # the foredeck
+	for p in [[Vector3(1.88, 0.05, 4.0), Vector3(0, 0.47, 1.12), teak], [Vector3(2.2, 1.0, 0.12), Vector3(0, 0.45, 3.16), white], [Vector3(1.9, 0.55, 0.5), Vector3(0, 0.72, -1.05), white],
+		[Vector3(1.9, 0.42, 0.55), Vector3(0, 0.68, 2.75), seat], [Vector3(1.9, 0.4, 0.14), Vector3(0, 1.0, 2.98), seat], [Vector3(0.5, 0.75, 0.55), Vector3(0, 0.95, 3.5), dark], [Vector3(0.2, 0.9, 0.25), Vector3(0, 0.2, 3.5), dark]]:
 		var mi := MeshInstance3D.new(); var bm := BoxMesh.new(); bm.size = p[0]; mi.mesh = bm; mi.material_override = p[2]; b.add_child(mi); mi.position = p[1]
-	var bow := MeshInstance3D.new(); var pm := PrismMesh.new(); pm.size = Vector3(2.4, 1.9, 0.9); bow.mesh = pm; bow.material_override = white
-	b.add_child(bow); bow.rotation = Vector3(-PI / 2, 0, 0); bow.position = Vector3(0, 0.15, -2.95)
+	var screen := MeshInstance3D.new(); var sm := BoxMesh.new(); sm.size = Vector3(1.9, 0.5, 0.03); screen.mesh = sm; screen.material_override = glass; b.add_child(screen); screen.position = Vector3(0, 1.22, -1.0); screen.rotation.x = 0.5
 	return b
 
 ## People and cars also sit on layer 2, which is all the street lamps' real lights touch (props._lamplight).

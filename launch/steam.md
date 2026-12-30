@@ -58,7 +58,7 @@ Settled by Joshua on 2026-12-26: the price is $19.99, and Ben, Sarah and Dad hav
 | Library hero, no words | 3840x1240 | To make |
 | Library logo, clear background | 1280 wide | To make (ours is 1024x512) |
 | Page background, optional | 1438x810 | To make |
-| Shortcut icon and 184x184 app icon | 256 or 512 square | To make from `brand/app-icon.png` |
+| Shortcut icon and 184x184 app icon | 256 or 512 square | To make from `brand/icon.svg` |
 | Screenshots, at least five, all-ages | 1920x1080 or more | Missing: ours are 1280x720 |
 | Trailer of real play | 1920x1080, 5,000 Kbps or more | Missing: ours is 1280x720 and ends on the old name |
 | Short description | A few hundred letters | Draft below |

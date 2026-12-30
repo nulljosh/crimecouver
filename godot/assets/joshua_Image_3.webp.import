@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://60gshl35r67r"
-path="res://.godot/imported/joshua_face.webp-9abdea36cf344403ce2f18f5a7e9662a.ctex"
+uid="uid://6cilfpi21ktx"
+path="res://.godot/imported/joshua_Image_3.webp-d3e9b4e5a5a905870999463444062171.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "8fc5beb2c1be9936d2a47c7918eb380d"
+"md5": "80a899581c8bd7052eba4cf966566cda"
 }
 
 [deps]
 
-source_file="res://assets/joshua_face.webp"
-dest_files=["res://.godot/imported/joshua_face.webp-9abdea36cf344403ce2f18f5a7e9662a.ctex"]
+source_file="res://assets/joshua_Image_3.webp"
+dest_files=["res://.godot/imported/joshua_Image_3.webp-d3e9b4e5a5a905870999463444062171.ctex"]
 
 [params]
 

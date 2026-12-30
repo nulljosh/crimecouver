@@ -1,4 +1,4 @@
-# Crimecouver loop handoff (2026-12-30, 3 am)
+# Crimecouver loop handoff (2026-12-30, 4 am)
 
 Older notes are in this file's git history. The long list of work is `roadmap.md`.
 
@@ -16,25 +16,26 @@ Two versions of one game, compared side by side, both tested and shipped.
 - Order: engine, empty project, Brookswood block from `godot/data/brookswood.json`, `truck.glb`, driving, a picture next to Godot's.
 - Google's tiles are for looking at online only. Their terms don't allow saving them into a game, so the block is built from our own map data.
 
-## Godot: tonight's work, all uncommitted on `feat/witnesses` (PR 174, draft)
-Commit this before anything else.
+## Godot: tonight's work, on `feat/witnesses` (PR 174, draft)
+The first batch is pushed (f25ab12, headless QA 302 passes, 0 fails). Since then, not yet committed: suburb homes with garages and driveways, real stores on Brookswood's walls (`tools/places.py`), tall firs, a new model for Joshua, a new icon (`tools/icon.sh`), posters shot in a true 16:9 frame.
 - Dad's grey Tacoma with the green canopy and wrap (`tools/truck.py`, `tools/truck_wrap.py`).
-- Joshua's new head (`tools/joshua.py`, `tools/joshua_parts.py`). Not yet checked in the game's own light.
+- Joshua is the whole November model (728f351) with ginger hair. Sarah is her own first model (f25ab12) with her head raised 2 cm for a neck and cooler hair: `tools/crew_skins.py`. Joshua turned down the crowd walker with her photo painted on. Never rebuild a head by hand: that cost days and looked worse. Judge them in the game's own light.
+- Parking stalls in every lot (`city._stalls`) with cars in them (`action._spawn_parked`). Front yards with shrubs and hedges (`city._yard`). More firs, darker (`props._wood_cell`, `leaves.gdshader`).
+- The six mission pictures on the landing page are shot in the game (`posters.gd` heist, bridge, party, creek, doors, rainy).
+- The let's play has all four of them talking. Sarah's voice comes from `tools/guide/voice.py`, the others from `tools/guide/cast.py` (free stock voices, on this Mac). It still needs its lp-* takes filmed (`reel.yml`) and cut.
 - New trees (`trees.gd`). Trees and poles now stop a car.
 - 913 trees and lamps stood in the road, now gone (`city.in_road`).
 - Parked cars sat in the driving lane and jammed every street. They park at the kerb now (`city.half_width`, `add_car(off)`).
 - Autopilot: smooth steering, stays in its lane to the marker, backs out when wedged.
 - Walkers who met you standing still shoved and jabbed for ever. They step round now (`_bump`).
-- Full headless QA last passed BEFORE all of the above except the first trees. Run it again.
-- `tools/joshua.py` is over the commit hook's size limit: split it or use `SKIP_TOKEN_CHECK=1`.
 - `--import` touches files it shouldn't (`sarah_*.jpg`, `*.import`). Put those back before committing.
 
 ## Next, in order
 1. Full QA, commit, push, check the Web build, mark PR 174 ready.
-2. Brookswood stores. Real businesses come from Overture places (release 2026-12-16.0, columns `basic_category` and `taxonomy`, not `categories`). Keep storefronts only: no realtors, ATMs or named people. Put each on the wall that faces its car park, as a flat sign and not floating text. Big chains keep their joke names (`parody.gd`).
+2. Film the let's play's takes (`gh workflow run reel.yml -f only="lp-..."`), pick the shots with `cut.py FOOTAGE --marks`, cut it, look at the sheet, put it in `site/film/`.
 3. Physics: turn on Jolt, built into Godot. Rigid bodies only for cars just hit, at most 6. First replace the endless ground plane, because Jolt limits it to 2 km. Then car to car hits with weight and spin, people who tumble, lamp posts that snap.
-4. Faces: Joshua, Dad, Sarah and Ben against their photos. Then reshoot the menu and loading pictures.
-5. Film Brookswood again with the stores in. Langley's centre jams: the truck rear-ends the queue at the first big junction.
+4. Run `tools/places.py` and look at the homes in the other towns, the way Brookswood was done.
+5. Langley's centre jams: the truck rear-ends the queue at the first big junction. Then film Langley.
 6. App Store. Steam once Joshua is approved. The trailer comes last.
 
 ## Rules

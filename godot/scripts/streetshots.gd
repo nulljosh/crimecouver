@@ -17,6 +17,15 @@ const SPOTS := [
 	["skyline", [-150, 45, 1500], [-150, 40, 500], 16.5],             # over False Creek
 	["robson_night", [-92, 1.75, 203], [-300, 6, 8], 21.5],
 ]
+const BROOKSWOOD := [  # --area brookswood
+	["street200", [-26, 1.75, -520], [-18, 4, -640], 13.0],           # 200 Street, north of the shops
+	["side", [-473, 1.75, 215], [-468, 2.5, 150], 13.0],              # 198 Street, houses both sides
+	["homes", [-466, 1.75, 185], [-490, 2.5, 160], 13.0],             # one front yard, close
+	["avenue", [380, 1.75, -799], [470, 3, -797], 13.0],              # 44A Avenue
+	["plaza", [-85, 1.75, -45], [-131, 3, -80], 13.0],                # Brookswood Plaza's shopfronts
+	["village", [-20, 1.75, -95], [15, 3, -65], 13.0],                # across 200 Street to the Village
+	["above", [-520, 60, 330], [-440, 0, 150], 13.0],
+]
 var main: Node
 var todo: Array = []
 var cam: Camera3D
@@ -26,7 +35,7 @@ var wait := 0.0
 func _ready() -> void:
 	var args := OS.get_cmdline_user_args(); var i := args.find("--only")
 	var only: PackedStringArray = args[i + 1].split(",") if i >= 0 and i + 1 < args.size() else PackedStringArray()
-	for s in SPOTS:
+	for s in (BROOKSWOOD if "brookswood" in args else SPOTS):
 		if only.is_empty() or s[0] in only: todo.append(s)
 	cam = Camera3D.new(); cam.fov = 62.0; cam.far = 4000.0; add_child(cam)
 

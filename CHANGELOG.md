@@ -5,7 +5,13 @@ All the releases, newest first. Every version is tagged on GitHub with builds at
 ## Unreleased
 New: Dad drives a grey pickup with a green canopy and a garage door monster on the side.
 New: trees with real leaves and bark. Trees, lamps and poles stop a car now.
-Better: Joshua's head, hair and glasses are rebuilt.
+New: Brookswood looks like Brookswood. Houses have siding, garage doors and driveways, 82 real shops have signs on the right walls, hedges and shrubs grow out front, and tall firs stand over the yards.
+New: parking lots have painted stalls with cars parked in them, in every town.
+New: the False Creek boat has a real hull, a windscreen and seats. It was a box.
+Fixed: trees grew out of the bridges.
+New: the app icon.
+Better: Joshua has a new model that matches Dad and Ben. Sarah has a neck.
+Fixed: the menu and loading pictures were stretched, so everyone looked too tall and thin.
 Better: parked cars sit at the kerb, so traffic no longer jams behind them.
 Fixed: 913 trees and lamp posts that stood in the middle of the road.
 Fixed: people who bumped into you while you stood still kept shoving and jabbing. They step round you.

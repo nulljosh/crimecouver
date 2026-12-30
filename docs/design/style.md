@@ -63,7 +63,7 @@ White and cool greys, plus a real palette. Never beige, sand, cream or warm-pape
 - **HUD**: hero and street top left (Seawall, outlined), stars top right, objective along the bottom, banners across the middle in yellow Seawall, round radar bottom left, small control hints at the very bottom.
 
 ## Icon
-Synthwave: Harbour Centre in silhouette against a striped sunset sun over the North Shore and a purple sea. Sky #1a0b3d to #c2186b to #ff7a2e, sun #ffe36b to #ff4f7b, ridge #3a1557. Rounded square, solid background. Source `godot/icon.svg`, built into `icon.png` and `icon.icns`.
+Joshua up close: ginger hair and round black glasses, Harbour Centre at sunset in one lens, police lights in the other. Fills the tile. Source `brand/icon.svg`; `sh tools/icon.sh` makes every size for iPhone, Mac, Windows, the web and Godot.
 - No text in any icon, ever.
 - No Greek gods or mythological art; use glyphs and real Vancouver shapes.
 

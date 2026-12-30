@@ -913,6 +913,12 @@ func _qa(dt: float) -> void:
 		if area == "brookswood":
 			var signed: int = city.named.filter(func(n): return not city.blocked(n[1])).size(); var east: int = city.named.filter(func(n): return n[1].x > 1000.0).size()
 			check.call(signed >= 15 and east >= 5, "Brookswood's landmarks wear their names (%d signs clear of the walls, %d out by 208 Street)" % [signed, east])
+			var yards: int = city._live.values().filter(func(v: Array) -> bool: return v.size() > 2 and v[2].multimesh.instance_count > 0).size()
+			check.call(yards > 0, "homes have shrubs and hedges out front (%d blocks of them up)" % yards)
+		if area in ["downtown", "brookswood", "langley"]:
+			var bays := []
+			for v: Array in city.stalls.values(): bays.append_array(v)
+			check.call(bays.size() > 200 and bays.all(func(b: Array) -> bool: return not city.blocked(b[0]) and not city.in_road(b[0], 0.0)), "parking lots have painted stalls, clear of walls and lanes (%d)" % bays.size())
 		check.call(city.awnings > 200 and city.balconies > 200,"shopfronts have awnings (%d) and apartments balconies (%d)" % [city.awnings, city.balconies])
 		var c0 := clock; _daylight(23.0)
 		var lamps: float = props.lamp_mat.emission_energy_multiplier if props.lamp_mat else 0.0
@@ -1756,8 +1762,8 @@ func _qa_shore(check: Callable) -> void:
 	for v: Array in props.posts.values():
 		for q: Vector2 in v:
 			np += 1
-			if np % 7 == 0 and city.in_road(q, 0.0): astray += 1
-	check.call(np > 500 and astray == 0, "no tree or pole stands in a road (%d checked, %d astray)" % [np / 7, astray])
+			if city.in_road(q, 0.0): astray += 1; print("astray ", q)
+	check.call(np > 500 and astray == 0, "no tree or pole stands in a road (%d checked, %d astray)" % [np, astray])
 	var tree := Vector2.INF
 	for q: Vector2 in props.posts.values().reduce(func(acc: Array, v: Array) -> Array: return acc if acc.size() > 400 else acc + v, []):
 		if tree == Vector2.INF and range(-8, 3).all(func(k: int) -> bool: return not city.blocked(q + Vector2(0, k * 1.5)) and not city.wet(q + Vector2(0, k * 1.5)) and props.posts_near(q + Vector2(0, k * 1.5)).all(func(o: Vector2) -> bool: return o == q or absf(o.x - q.x) > 2.5) and A.cars.all(func(n) -> bool: return not is_instance_valid(n) or n == c or Vector2(n.global_position.x, n.global_position.z).distance_to(q + Vector2(0, k * 1.5)) > 7.0)): tree = q

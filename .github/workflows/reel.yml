@@ -77,6 +77,11 @@ jobs:
               - { name: lp-sarah, args: "--demo --as Sarah --mission guest_wifi --hour 14", res: "1920x1080", crf: 16 }
               - { name: lp-ben, args: "--demo --as Ben --portrait --closeup --hour 17.5", res: "1920x1080", crf: 16 }
               - { name: lp-me, args: "--demo --as Sarah --portrait --closeup --hour 17.5", res: "1920x1080", crf: 16 }
+              - { name: lp-joshua, args: "--demo --as Joshua --portrait --closeup --hour 17.5", res: "1920x1080", crf: 16 }
+              - { name: lp-bridge, args: "--demo --as Joshua --mission burrard_bridge --hour 17.5", res: "1920x1080", crf: 16 }
+              - { name: lp-creek, args: "--demo --as Joshua --mission false_creek --hour 18", res: "1920x1080", crf: 16, timeout: 130 }
+              - { name: lp-dad, args: "--demo --as Brian --mission repo --hour 11", res: "1920x1080", crf: 16, timeout: 130 }
+              - { name: lp-doors, args: "--demo --as Ben --mission sliding_doors --hour 15", res: "1920x1080", crf: 16, timeout: 130 }
               - { name: lp-fly, args: "--demo --flyover", res: "1920x1080", crf: 16 }
               - { name: lp-highway, args: "--area corridor --demo --as Joshua --drive-to abbotsford --highway --hour 16", engine: "--quit-after 2400", res: "1920x1080", crf: 16 }  # by day: at night it is a dark road
               - { name: lp-valley, args: "--area brookswood --demo --as Brian --drive-to langley --hour 16", engine: "--quit-after 1500", res: "1920x1080", crf: 16 }

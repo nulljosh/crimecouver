@@ -15,8 +15,10 @@ varying vec3 wpos;
 varying flat vec3 wn;     // flat: these feed hashes, and a hair of interpolation error turned whole panes to static
 varying flat vec2 info;
 varying vec2 edge;   // UV2: metres along the wall, wall length + 1000 per inside corner (see city.gd)
+varying flat float home;   // a house with a pitched roof (city.gd marks it in the colour's alpha)
+varying flat float strip;  // a building with real stores on it: shopfronts, however low it is
 varying flat float span;   // UV2.y again, the same for the whole wall
-void vertex() { wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; wn = NORMAL; info = UV; edge = UV2; span = UV2.y; }
+void vertex() { wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; wn = NORMAL; info = UV; edge = UV2; span = UV2.y; home = step(COLOR.a, 0.75); strip = step(COLOR.a, 0.95) - home; }
 
 #include "res://scripts/room.gdshaderinc"
 
@@ -39,6 +41,10 @@ void fragment() {
 			float course = 0.8 + 0.2 * smoothstep(0.0, 0.12, fract(wpos.y * 4.0));
 			ALBEDO = base * (0.85 + 0.15 * n) * course; ROUGHNESS = 0.9;
 		}
+		if (home > 0.5 && wpos.y < 0.5) {  // the driveway: poured concrete, a joint every 3 m, tyre marks
+			float jt = 1.0 - band(fract(length(wpos.xz - floor(wpos.xz / 40.0) * 40.0) / 3.0), 0.01, 0.99, 0.02);
+			ALBEDO = vec3(0.21, 0.205, 0.195) * (0.9 + 0.14 * n) * (1.0 - 0.25 * jt); ROUGHNESS = 0.95;
+		}
 		ALBEDO = toned(ALBEDO); EMISSION = bounced(ALBEDO, 1.0) * 0.5;
 	} else if (top < 0.0) {  // lift housings, air handlers and a tower's crown: grey metal louvres
 		float lv = fract(wpos.y / 0.3); float f = fwidth(wpos.y / 0.3);
@@ -54,6 +60,8 @@ void fragment() {
 		if (tower > 0.5) { bw = mix(1.4, 2.2, h1(seed + 1.7)); wfrac = 0.88; hfrac = mix(0.72, 0.86, h1(seed + 5.3)); }
 		float shop = step(h1(seed + 7.9), 0.7) * step(9.0, top) * (1.0 - tower * 0.3);
 		float brick = (1.0 - tower) * step(top, 28.0) * step(h1(seed + 11.0), 0.38);
+		if (strip > 0.5) { shop = 1.0; brick = 0.0; }
+		if (home > 0.5) { shop = 0.0; brick = 0.0; fh = 2.75; bw = mix(3.0, 4.4, h1(seed + 1.7)); wfrac = mix(0.36, 0.52, h1(seed + 3.1)); hfrac = mix(0.42, 0.50, h1(seed + 5.3)); }  // a home: siding, a few windows
 		float house = step(top, 12.0) * (1.0 - shop) * (1.0 - brick);
 		if (brick > 0.5) base = mix(mix(vec3(0.125, 0.058, 0.044), vec3(0.20, 0.105, 0.078), h1(seed + 12.0)), vec3(0.17, 0.165, 0.16), step(0.72, h1(seed + 14.0)));  // rust, plum, or old grey
 		float y = wpos.y;
@@ -62,13 +70,18 @@ void fragment() {
 		float ly = fract(fy), lx = fract(fx);
 		float win = band(ly, 0.5 - hfrac * 0.5 + 0.08, 0.5 + hfrac * 0.5 + 0.08, fwy) * band(lx, 0.5 - wfrac * 0.5, 0.5 + wfrac * 0.5, fwx);
 		float wl0 = mod(span + 0.1, 1000.0) - 0.1;
-		float door = house * step(5.0, wl0) * step(h1(floor(wl0 * 9.0) + seed * 50.0), 0.5) * (1.0 - step(0.62, abs(edge.x - wl0 * 0.38))) * step(y, 2.35);  // a front door, and clear wall around it
+		float street = home * step(3.5, floor(span / 1000.0 + 0.0001));   // the wall that faces the road: the front door, and a garage when it's wide enough
+		float wide = street * step(9.0, wl0); float gx = abs(edge.x - 3.1);
+		float dat = home > 0.5 ? (wl0 >= 9.0 ? 7.2 : wl0 * 0.5) : wl0 * 0.38;
+		float has = home > 0.5 ? street : step(h1(floor(wl0 * 9.0) + seed * 50.0), 0.5);
+		float keep = 1.0 - home * max(step(h2(vec2(floor(fx), floor(fy)) + seed * 61.0), 0.36), max(wide * step(gx, 4.0) * step(y, 2.75), street * step(abs(edge.x - dat), 1.6) * step(y, 2.75)));  // bays with no window
+		float door = house * step(5.0, wl0) * has * (1.0 - step(0.62, abs(edge.x - dat))) * step(y, 2.35);  // a front door, and clear wall around it
 		float low = mix(step(1.05 - tower * 0.6, y), step(fh, y), shop);  // no windows behind a shopfront
-		win *= low * (1.0 - house * step(5.0, wl0) * step(h1(floor(wl0 * 9.0) + seed * 50.0), 0.5) * step(abs(edge.x - wl0 * 0.38), 1.1) * step(y, 2.7));
+		win *= low * keep * (1.0 - house * step(5.0, wl0) * has * step(abs(edge.x - dat), 1.1) * step(y, 2.7));
 		win *= 1.0 - smoothstep(top - 0.9, top - 0.6, y);        // keep the cornice solid
 		// Corners: inside corners collect shadow, outside corners get a pier, and no window is cut in half by one.
 		float fl = floor(span / 1000.0 + 0.0001); float wl = span - fl * 1000.0;
-		float cs = mod(fl, 2.0), ce = step(1.5, fl);
+		float cs = mod(fl, 2.0), ce = mod(floor(fl * 0.5), 2.0);
 		float d0 = edge.x, d1 = wl - edge.x, dc = min(d0, d1);
 		float cfw = fwidth(edge.x);
 		float margin = smoothstep(0.45 - cfw, 0.75 + cfw, dc);
@@ -79,7 +92,7 @@ void fragment() {
 		float sf = shop * band(y, 0.35, 3.0, fwidth(y)) * band(sx, 0.04, 0.96, fwidth(along / (bw * 2.0)));
 		// Distant facades blend to the average so the grid never moires.
 		float far = smoothstep(0.1, 0.3, max(fwx, fwy));  // windows under ~5 px blend to their average early: lit/unlit per window read as static at night
-		win = mix(win, wfrac * hfrac * low, far) * margin;
+		win = mix(win, wfrac * hfrac * low * mix(1.0, 0.6, home), far) * margin;
 		// Per-window variation: blinds, lights, tint.
 		vec2 cell = vec2(floor(fx), floor(fy));
 		float r = h2(cell + seed * 97.0);
@@ -131,8 +144,8 @@ void fragment() {
 		// Frames, a centre mullion on wide bays, and a stone sill under each window.
 		float fu = fwx / wfrac, fv = fwy / hfrac;
 		float frame = (1.0 - band(u, 0.05, 0.95, fu) * band(v, 0.07, 0.93, fv)) + step(2.6, bw) * (1.0 - tower) * band(u, 0.485, 0.515, fu);
-		float sill = band(v0, -0.09, 0.0, fv) * band(u0, -0.04, 1.04, fu) * (1.0 - tower) * low;
-		float trim = house * band(v0, -0.10, 1.09, fv) * band(u0, -0.07, 1.07, fu) * low;  // painted boards round a house's windows
+		float sill = band(v0, -0.09, 0.0, fv) * band(u0, -0.04, 1.04, fu) * (1.0 - tower) * low * keep;
+		float trim = house * band(v0, -0.10, 1.09, fv) * band(u0, -0.07, 1.07, fu) * low * keep;  // painted boards round a house's windows
 		vec3 wall = tower > 0.5 ? mix(vec3(0.21, 0.23, 0.25), base, 0.4) : base;
 		if (brick > 0.5) {  // running bond, mortar lines fade out before they shimmer
 			float by = y / 0.077; float bx = along / 0.23 + 0.5 * mod(floor(by), 2.0);
@@ -198,10 +211,16 @@ void fragment() {
 		vec3 col = mix(wall, sf > 0.5 ? shopc : glass, g);
 		col = mix(col, mix(vec3(0.045, 0.05, 0.055), vec3(0.34, 0.35, 0.36), house), frame * win * near * 0.9 * (1.0 - reveal));
 		if (door > 0.5 && near > 0.01) {  // a painted panel door in a white frame
-			float dd = abs(edge.x - wl0 * 0.38); vec3 dc = 0.5 * mix(mix(vec3(0.16, 0.03, 0.03), vec3(0.03, 0.09, 0.14), step(0.4, h1(seed + 17.0))), vec3(0.05, 0.12, 0.08), step(0.75, h1(seed + 17.0)));
+			float dd = abs(edge.x - dat); vec3 dc = 0.5 * mix(mix(vec3(0.16, 0.03, 0.03), vec3(0.03, 0.09, 0.14), step(0.4, h1(seed + 17.0))), vec3(0.05, 0.12, 0.08), step(0.75, h1(seed + 17.0)));
 			float panel = band(dd, 0.08, 0.34, cfw) * max(band(y, 0.35, 0.95, cfw), band(y, 1.15, 1.95, cfw));
 			dc *= 1.0 - 0.3 * panel; dc = mix(dc, vec3(0.36, 0.37, 0.38), max(step(0.47, dd), step(2.18, y)));
 			col = mix(col, dc, near); g *= 1.0 - near;
+		}
+		if (wide > 0.5 && gx < 2.62 && y < 2.36) {  // the garage door: four rows of raised panels in a white frame, some with a row of lights
+			float gr = y / 0.55, gc = edge.x / 1.225; float gp = band(fract(gr), 0.09, 0.91, fwidth(gr)) * band(fract(gc), 0.07, 0.93, fwidth(gc));
+			float gh = h1(seed + 23.0); vec3 gd = gh < 0.55 ? vec3(0.36, 0.365, 0.37) : (gh < 0.75 ? vec3(0.17, 0.15, 0.13) : (gh < 0.9 ? vec3(0.09, 0.10, 0.115) : vec3(0.12, 0.066, 0.038)));
+			gd *= 0.74 + 0.26 * gp; gd = mix(gd, vec3(0.03, 0.04, 0.05), step(3.0, gr) * gp * step(0.5, h1(seed + 29.0)));
+			col = mix(gd, vec3(0.38, 0.385, 0.39), max(smoothstep(2.45 - cfw, 2.45 + cfw, gx), step(2.2, y))); g = 0.0; EMISSION = vec3(0.0);
 		}
 		// Feet: the bottom of a wall is splashed and gets the least light; a street canyon sees less sky than a roof.
 		col *= mix(0.55, 1.0, smoothstep(0.0, 0.5, y)) * mix(0.80, 1.0, smoothstep(0.0, 3.0, y)) * mix(0.84, 1.0, smoothstep(2.0, 24.0, y)) * cao;
