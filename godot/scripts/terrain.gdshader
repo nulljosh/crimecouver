@@ -20,7 +20,7 @@ void vertex() {
 	far_m = distance(at, CAMERA_POSITION_WORLD.xz) / k;
 	float drop = far_m * far_m / 14.6e6;     // the Earth curves away: 680 m at 100 km
 	vec3 w = vec3(at.x, (h - base - drop) * k, at.y);
-	POSITION = PROJECTION_MATRIX * VIEW_MATRIX * vec4(w, 1.0); POSITION.z = POSITION.w * 4e-6 / (1.0 + far_m / 3000.0);
+	POSITION = PROJECTION_MATRIX * VIEW_MATRIX * vec4(w, 1.0); POSITION.z = POSITION.w * mix(CLIP_SPACE_FAR, 1.0, 4e-6 / (1.0 + far_m / 3000.0));  // far is 0 on a computer, -1 in a browser: 0 there painted the mountains over the street
 }
 float h2(vec2 p) { vec3 q = fract(p.xyx * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float vnoise(vec2 p) {

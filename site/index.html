@@ -186,14 +186,14 @@ function start() {
   box.classList.remove("failed", "on", "live"); $("bar").style.width = "0"; say.textContent = "Starting the game";
   frame = document.createElement("iframe"); frame.src = "/native/?play=1"; frame.allow = "fullscreen; gamepad; autoplay"; frame.title = "Crimecouver"; box.insertBefore(frame, $("shield"));
   // a build that sends no progress still gets shown: five seconds after its page loads, the picture gives way to the game
-  frame.addEventListener("load", () => setTimeout(() => { if (frame && !box.classList.contains("on") && !box.classList.contains("failed")) { box.classList.add("on"); say.textContent = matchMedia("(pointer: coarse)").matches ? "Tap to play" : "Click to play"; } }, 5000));
+  frame.addEventListener("load", () => setTimeout(() => { if (frame && !box.classList.contains("on") && !box.classList.contains("failed")) { box.classList.add("on"); say.textContent = ""; } }, 5000));
   clearTimeout(quiet); quiet = setTimeout(() => { if (!box.classList.contains("on")) say.textContent = "Still loading. The first visit takes the longest."; }, 20000);
 }
 addEventListener("message", e => { if (e.origin !== location.origin || !frame || e.source !== frame.contentWindow || !e.data) return;
   if (e.data.vv === "progress") { $("bar").style.width = Math.round(e.data.value * 100) + "%"; say.textContent = "Loading Vancouver " + Math.round(e.data.value * 100) + "%"; }
-  if (e.data.vv === "ready") { box.classList.add("on"); say.textContent = matchMedia("(pointer: coarse)").matches ? "Tap to play" : "Click to play"; }
+  if (e.data.vv === "ready") { box.classList.add("on"); say.textContent = ""; }
   if (e.data.vv === "error") fail(e.data.why); });
-$("shield").onclick = () => { if (!frame) return start(); if (!box.classList.contains("on")) return; box.classList.add("live"); frame.focus(); };
+$("shield").onclick = () => { if (!frame) return start(); if (!box.classList.contains("on")) return; box.classList.add("live"); frame.focus(); frame.contentDocument?.getElementById("vvWake")?.click(); };  // one click plays, not two
 addEventListener("pointerdown", e => { if (!box.contains(e.target)) box.classList.remove("live"); });  // back to the page: the wheel scrolls again
 $("again").onclick = start;
 if (navigator.connection && navigator.connection.saveData) say.textContent = "Data saver is on. Tap to load the game."; else start();

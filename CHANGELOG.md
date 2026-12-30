@@ -2,6 +2,10 @@
 
 All the releases, newest first. Every version is tagged on GitHub with builds attached.
 
+## Unreleased
+
+- Browser: the mountains no longer paint a stripe across the street, and one click starts the game.
+
 ## 6.1.1
 
 - Police on foot no longer get stuck behind their own car.
