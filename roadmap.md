@@ -10,7 +10,6 @@ The goal: ten minutes in downtown Vancouver stand up next to ten minutes in GTA 
 - [ ] People jump out of the way of cars, alone or in a crowd; better hit physics (Jolt)
 - [ ] Hold-ups happen inside the store (walk in, point the gun at the clerk), not by standing in the doorway
 - [ ] Clothing stores: buy and swap tops, pants and hats (THREADS sells only snapbacks today); a 604 hat
-- [x] No red blood splash on the hero
 - [ ] Auto drive to the waypoint (G or D-pad up) and the remote control, `tools/game_mcp.py`: written, untested
 - [ ] Waypoints anywhere in the Lower Mainland from one map, not one town at a time
 - [ ] About 60 guns, made-up names, from eight families (pistols, SMGs, shotguns, rifles, marksman, heavy, thrown, melee), and a weapon wheel
@@ -54,9 +53,6 @@ Each step ships when its test passes on a film from the real game. The loop take
 9. **Ship it.** Mac App Store, iPhone and iPad, Steam, then the rest. Parody names on every real brand first.
 
 ### Next, one by one
-- [x] Witnesses, street scenes, the feed, missions you write (beta).
-- [x] Our own typeface everywhere.
-- [x] Real mountains, measured building heights, lamps on every street, HD lighting.
 - [ ] Photo-scanned surfaces.
 - [ ] New loading, opening and menu art from the game. No cartoons, no old renders.
 - [ ] Shaders built before release, so the first launch takes seconds.
@@ -145,8 +141,6 @@ See `docs/LOOP-HANDOFF.md` for the restart prompt and how to test. Every change 
 - [ ] (Note "Vancouver vice", screenshot of a session reply, `notes/attachments/2026-12-13/24085-1.png`) Architecture audit: the game builds each whole town from raw map data on the main thread at every load, which is why loading freezes and the iPhone gets stuck. Fixes, in order: (1) pre-build towns at export time, loads 5 to 10x faster, smaller web download, the likely iPhone fix; (2) share vertices between triangles in generated meshes, roughly 10 to 20% more fps; (3) merge the road layers, about 200 fewer draw calls; (4) split street furniture and trees into proper distance chunks. The session said both reports were going into docs/; check they did.
 - [ ] (Note) "Game glitches and keeps falling through floor."
 - [ ] (Note) Wheels don't turn. They need a turning animation.
-- [x] (Note) Ben's hat is still wrong: it sits over his eyes. New cap model and fit, 2026-12-24; check any change with `tools/hat_check.py`.
-- [x] (Note) You can drive on water. You shouldn't be able to. The shore stops your car now (`city.open_water`, checked by `_qa_shore`).
 - [ ] (Note) Flying through the windshield happens too easily. Only above about 50 mph.
 - [ ] (Note) M opens the map and it still doesn't show the Lower Mainland. The whole Lower Mainland should be mapped and drivable, out to Brookswood and beyond.
 - [ ] (Note) A little more traffic on the road.
