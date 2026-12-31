@@ -1103,6 +1103,8 @@ func _qa(dt: float) -> void:
 		check.call(firing and not down.call("shoot"), "tap then hold keeps firing until the thumb lifts")
 		touch.qa_finger(right, true); touch.qa_finger(right + Vector2(0, -120), false); var jumped: bool = down.call("jump"); touch._process(0.2)
 		check.call(jumped and not down.call("shoot"), "a flick up jumps")
+		touch.qa_finger(right, true); touch.qa_finger(right, false, true)
+		check.call(not down.call("shoot") and not down.call("jump"), "a touch the phone cancels does nothing")
 		action.entering = true; action.hang = 1.0; var said: String = action.use_label(); action.entering = false; action.hang = 0.0
 		check.call(said == "PULL", "a driver who hangs on puts PULL on the screen")
 		var from: Vector2 = touch.size * Vector2(0.2, 0.7); var dr := InputEventScreenDrag.new(); dr.index = 9; dr.position = from + Vector2(300, 0)

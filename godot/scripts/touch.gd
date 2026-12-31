@@ -30,7 +30,7 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); mouse_filter = Control.MOUSE_FILTER_IGNORE  # anchors alone keep the size at zero, and every button lands off the screen
 	resized.connect(queue_redraw)
 	Engine.set_meta("touch", true)
-	for ev in InputMap.action_get_events("shoot"):  # a tap anywhere would fire: on touch, only the FIRE button shoots
+	for ev in InputMap.action_get_events("shoot"):  # every finger is also a mouse click, which would fire: on touch only a tap on the right does
 		if ev is InputEventMouseButton: InputMap.action_erase_event("shoot", ev)
 	font = ThemeDB.fallback_font
 
@@ -81,7 +81,7 @@ func _input(e: InputEvent) -> void:
 				elif look_id < 0: look_id = e.index
 		else:
 			var t = taps.get(e.index)
-			if t != null and t.age < HOLD and not held.has(e.index):
+			if t != null and t.age < HOLD and not e.canceled and not held.has(e.index):  # a swipe the phone took for itself is not a tap
 				var d: Vector2 = e.position - t.at
 				if e.index != stick_id and d.y < -FLICK and absf(d.x) < -d.y * 0.6:  # a quick flick up jumps, and the camera stays put
 					_pulse("jump")
@@ -153,8 +153,8 @@ func qa_stick(v: Vector2) -> void:
 	stick_v = v.limit_length(1.0); _move(v.length() > RUN_AT); queue_redraw()
 
 ## QA hook: a finger down or up.
-func qa_finger(at: Vector2, down: bool) -> void:
-	var e := InputEventScreenTouch.new(); e.index = 9; e.position = at; e.pressed = down; _input(e)
+func qa_finger(at: Vector2, down: bool, canceled := false) -> void:
+	var e := InputEventScreenTouch.new(); e.index = 9; e.position = at; e.pressed = down; e.canceled = canceled; _input(e)
 
 func _process(dt: float) -> void:
 	var map_up: bool = main != null and main.get("state") == "map"
@@ -184,7 +184,7 @@ func _draw() -> void:
 		draw_circle(stick_o, r * 1.4, Color(1, 1, 1, 0.08)); draw_arc(stick_o, r * 1.4, 0, TAU, 48, Color(1, 1, 1, 0.75 if Input.is_action_pressed("run") else 0.3), 2.0, true)
 		draw_circle(stick_o + stick_v * r * 1.4, r * 0.55, Color(1, 1, 1, 0.45))
 	if not learned.has("move") and stick_id < 0: _hint(Vector2(0.17, 0.5), "drag to move")
-	if not learned.has("shoot"): _hint(Vector2(0.72, 0.62), "drag to look · tap to shoot")
+	if not learned.has("shoot"): _hint(Vector2(0.72, (_pill().end.y + 60.0) / size.y), "drag to look · tap to shoot")  # under the button, upright or sideways
 	_button(_pause(), "II", false)
 	if _crew(): _button(_who(), str(main.get("who")).to_upper() + " ›", false)
 	if label != "": _button(_pill(), label, "use" in held.values())
