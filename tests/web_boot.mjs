@@ -47,6 +47,7 @@ check(crashed.local.vvLite === '1' && /memory/.test(crashed.els.b.textContent), 
 
 const p = open({ w: 1440, h: 900, dpr: 1, search: '?play=1' }); await settle();
 check(p.asked.every((u) => !/pck/.test(u) || /^index/.test(u)) && p.win.vv.play && !p.win.vv.awake && p.asked.some((u) => /^index\.wasm\?v=/.test(u)) && p.asked.some((u) => /maps\/brookswood\.json\?v=/.test(u)) && !p.asked.some((u) => /downtown\.json/.test(u)), 'the engine, its data and the Brookswood map download at once, by version, and nothing else');
+p.win.vvMaps.cut('downtown', 0, 0, 500, 1000, 1000); await settle();  // the browser game starts in Brookswood, so downtown comes when first asked for
 const soon = JSON.parse(p.win.vvMaps.cut('downtown', 0, 0, 500, 1000, 1000));
 check(soon.part && soon.buildings.length === 500, 'a new game starts from the start map alone');
 check(p.win.vvMaps.cut('downtown', 2000, 0, 500, 1000, 1000) === '', 'a hero somewhere else waits for the whole map'); await settle();
