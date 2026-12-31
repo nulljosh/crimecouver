@@ -1058,6 +1058,23 @@ func _tracer(a: Vector3, b: Vector3) -> void:
 
 # --- cars ---------------------------------------------------------------------------------
 
+## What the use button would do right now, for the touch screen's one button. "" hides it.
+func use_label() -> String:
+	if dying: return ""
+	if entering: return "PULL" if hang > 0.0 else ""  # the struggle for the wheel
+	if car: return "" if absf(car_v) > 6.0 else "GET OUT"
+	var h := hero()
+	if h == null: return ""
+	if main.house and main.house.at_door(): return "OPEN"
+	if main.house and main.house.near() != "": return "TALK"
+	if city.store and city.store.at_door(h.global_position): return "BREAK IN"
+	if not contact.is_empty() and here().distance_to(contact.at) < TALK: return "TALK"
+	var shop: String = main.shops.use_label() if main.shops else ""
+	if shop != "": return shop
+	for c in cars:
+		if not D.wrecked(c) and c.global_position.distance_to(h.global_position) < 4.5: return "GET IN"
+	return "GET IN" if traffic.nearest(h.global_position, 4.5) != null else ""
+
 func use(quick := false) -> void:
 	if entering: pull(); return
 	var h := hero()
@@ -1202,7 +1219,7 @@ func _get_in(h: Node3D, c: Node3D) -> void:
 func _by_hand() -> bool: return main.qa == "" or climb_anyway or (Engine.get_write_movie_path() != "" and main.demo) or _climb_qa()
 
 ## Haul the driver out: the door opens, he gets both hands on them, and about half of them hold on to the wheel. Hammer E
-## (Triangle, or tap CAR) to win; the grip goes in the end either way. They land on the road, and then they run or come
+## (Triangle, or tap PULL) to win; the grip goes in the end either way. They land on the road, and then they run or come
 ## back at you.
 var hang := 0.0          # how hard they're still holding on, 1 to 0
 func pull() -> void: hang -= 0.17
@@ -1220,7 +1237,7 @@ func _yank(h: Node3D, c: Node3D) -> void:
 		if life != lives or not is_instance_valid(c): break
 		var dt := get_physics_process_delta_time(); t += dt; hang -= 0.28 * dt
 		Driver.door(c, self, maxf(0.002, smoothstep(0.0, 0.3, t)))
-		if tries and t > 0.3: banner = "PULL!\n" + ("Tap CAR, fast" if main.touch else main.pad.names("Hammer {Y}") if main.pad and main.pad.on else "Hammer E"); banner_t = 0.2
+		if tries and t > 0.3: banner = "PULL!\n" + ("Tap PULL, fast" if main.touch else main.pad.names("Hammer {Y}") if main.pad and main.pad.on else "Hammer E"); banner_t = 0.2
 		var tug := sin(t * 17.0) * 0.05 if t > 0.3 else 0.0
 		if arms: arms.active = true; arms.hold = [at + Vector3(0, 0.35, 0) + ahead * 0.14 + left * (0.2 + tug), at + Vector3(0, 0.3, 0) - ahead * 0.14 + left * (0.2 + tug)]
 		if is_instance_valid(seat): seat.transform = Transform3D(from.basis, from.origin + Vector3(-0.06 - tug, 0, 0))

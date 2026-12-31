@@ -1,18 +1,26 @@
 extends Control
-## Phone and tablet controls: a floating stick on the left, drag anywhere else on the right to look, buttons on the right edge.
-## Only on touch devices (iOS, Android, phone browsers) or with --touch. Buttons send the same actions the keyboard does.
+## Phone and tablet controls with nothing parked on the screen. Left thumb: a stick appears under it, push past the ring to
+## run, tap to jump, yank it into a lower corner at speed for the handbrake. Right thumb: drag to look, tap to shoot, hold
+## to raise or lower the gun, tap then hold to keep firing, flick up to jump. One button shows by the right thumb only
+## when there is something to do (GET IN, TALK, PULL...). Tap the radar for the map.
+## Only on touch devices (iOS, Android, phone browsers) or with --touch. Everything sends the actions the keyboard does.
 
 var main: Node
-const BTN := [  # label, action, column from the right, row from the bottom, radius scale
-	["FIRE", "shoot", 0, 0, 1.35], ["JUMP", "jump", 1, 0, 1.0], ["AIM", "aim_toggle", 0, 1, 1.0], ["CAR", "use", 1, 1, 1.0],
-	["RUN", "run", 2, 0, 1.0], ["SWAP", "swap", 2, 1, 0.85], ["MAP", "map", 0, 2, 0.85], ["II", "ui_cancel", 1, 2, 0.85]]
+const HOLD := 0.3    # s: a finger up sooner than this was a tap or a flick
+const AIM_AT := 0.4  # s a still right thumb waits before the gun goes up or down
+const FLICK := 70.0  # units a quick upward swipe travels to be a jump
+const SLOP := 14.0   # units a finger may wander and still be a tap
+const RUN_AT := 1.3  # stick deflections (in ring radii) past which you run
 var stick_id := -1; var stick_o := Vector2.ZERO; var stick_v := Vector2.ZERO
 var look_id := -1
-var held := {}  # touch index -> action held by a button
+var held := {}      # touch index -> action held until that finger lifts
+var taps := {}      # touch index -> {at, age, moved, again, pitch}
+var since_tap := 9.0
+var pulses := {}    # action -> seconds left of a tap's press
+var label := ""     # what the one button says; "" hides it
 var font: Font
-const CLOSE := ["CLOSE", "map", 0, 0, 1.35]  # the only button over the big map: a phone has no M or Esc
 var on_map := false
-
+var drift := false
 static func wanted() -> bool:
 	return "--touch" in OS.get_cmdline_user_args() or OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios") \
 		or OS.has_feature("web") and bool(JavaScriptBridge.eval("navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform)", true))  # iPadOS Safari says Mac
@@ -27,38 +35,65 @@ func _ready() -> void:
 
 func _r() -> float: return clampf(minf(size.x, size.y) * 0.075, 34.0, 90.0)
 
-func _btn_pos(b: Array) -> Vector2:
-	var r := _r(); var gap := r * 2.35
-	return Vector2(size.x - r * 1.6 - b[2] * gap, size.y - r * 1.6 - b[3] * gap)
+func _top() -> float:  # clear of a notch or island held upright
+	var w := get_window(); var inset := float(DisplayServer.get_display_safe_area().position.y) if OS.has_feature("mobile") else 0.0
+	return maxf(36.0, inset * size.y / maxf(w.size.y, 1.0) + 32.0)
+
+func _pill() -> Rect2:  # where the right thumb already is, above the lower right corner
+	var at := Vector2(size.x * 0.5, size.y - 400.0) if size.y > size.x else Vector2(size.x * 0.72, size.y * 0.42)
+	return Rect2(at - Vector2(90.0, 30.0), Vector2(180.0, 60.0))
+func _pause() -> Rect2: return Rect2(size.x * 0.5 - 28.0, _top() - 28.0, 56.0, 56.0)
+func _who() -> Rect2: return Rect2(size.x * 0.5 + 40.0, _top() - 28.0, 120.0, 56.0)
+func _close() -> Rect2: return Rect2(size.x * 0.5 - 80.0, size.y - 88.0, 160.0, 60.0)
+func _radar(at: Vector2) -> bool:
+	var m: Control = main.get("map") if main else null
+	return m != null and m.visible and m.get_global_rect().has_point(at)
+
+func _crew() -> bool: return main != null and main.HEROES.keys().filter(func(h): return main.unlocked(h)).size() > 1
 
 func _live() -> bool: return main != null and main.get("state") == "play"
 
 func _input(e: InputEvent) -> void:
 	if not _live():
-		if stick_id >= 0 or not held.is_empty(): _reset()
-		if main != null and main.get("state") == "map" and e is InputEventScreenTouch and e.pressed and e.position.distance_to(_btn_pos(CLOSE)) < _r() * CLOSE[4]:
+		if stick_id >= 0 or look_id >= 0 or not held.is_empty() or not pulses.is_empty(): _reset()
+		if main != null and main.get("state") == "map" and e is InputEventScreenTouch and e.pressed and _close().has_point(e.position):
 			main.close_map(); get_viewport().set_input_as_handled()
 		return
 	if e is InputEventScreenTouch:
 		var sh = main.get("shops")
 		if e.pressed and sh != null and sh.tap(e.position): get_viewport().set_input_as_handled(); return  # the gun counter's rows
 		if e.pressed:
-			for b in BTN:
-				if e.position.distance_to(_btn_pos(b)) < _r() * b[4]:
-					held[e.index] = b[1]; _act(b[1], true); get_viewport().set_input_as_handled(); queue_redraw(); return
-			if e.position.x < size.x * 0.45 and stick_id < 0:
-				stick_id = e.index; stick_o = e.position; stick_v = Vector2.ZERO
-			elif look_id < 0: look_id = e.index
-			get_viewport().set_input_as_handled()
+			if label != "" and _pill().has_point(e.position): held[e.index] = "use"; _act("use", true)
+			elif _pause().has_point(e.position): _pulse("ui_cancel")
+			elif _crew() and _who().has_point(e.position): _pulse("swap")
+			else:
+				var p: Node = main.get("player")
+				taps[e.index] = {"at": e.position, "age": 0.0, "moved": false, "again": since_tap < 0.35, "pitch": p.get("pitch") if p else 0.0}
+				if e.position.x < size.x * 0.45 and stick_id < 0: stick_id = e.index; stick_o = e.position; stick_v = Vector2.ZERO
+				elif look_id < 0: look_id = e.index
 		else:
+			var t = taps.get(e.index)
+			if t != null and t.age < HOLD and not held.has(e.index):
+				var d: Vector2 = e.position - t.at
+				if e.index != stick_id and d.y < -FLICK and absf(d.x) < -d.y * 0.6:  # a quick flick up jumps, and the camera stays put
+					_pulse("jump")
+					var p: Node = main.get("player")
+					if p: p.set("pitch", t.pitch)
+				elif not t.moved:
+					if _radar(t.at): _pulse("map")
+					elif t.at.x < size.x * 0.45: _pulse("jump")
+					else: _pulse("shoot"); since_tap = 0.0
+			taps.erase(e.index)
 			if held.has(e.index): _act(held[e.index], false); held.erase(e.index)
 			if e.index == stick_id: stick_id = -1; stick_v = Vector2.ZERO; _move()
 			if e.index == look_id: look_id = -1
-			get_viewport().set_input_as_handled()
-		queue_redraw()
+		get_viewport().set_input_as_handled(); queue_redraw()
 	elif e is InputEventScreenDrag:
+		var t = taps.get(e.index)
+		if t != null and e.position.distance_to(t.at) > SLOP: t.moved = true
 		if e.index == stick_id:
-			stick_v = ((e.position - stick_o) / (_r() * 1.4)).limit_length(1.0); _move(); queue_redraw()
+			var raw: Vector2 = (e.position - stick_o) / (_r() * 1.4)
+			stick_v = raw.limit_length(1.0); _move(raw.length() > RUN_AT); queue_redraw()
 		elif e.index == look_id:
 			var p: Node = main.get("player")
 			if p:
@@ -67,51 +102,83 @@ func _input(e: InputEvent) -> void:
 				p.set("pitch", clampf(p.get("pitch") - e.relative.y * 0.005 * s, -1.1, 0.35)); p.set("look_t", 0.0)
 		get_viewport().set_input_as_handled()
 
+## A tap's press lasts long enough for the game to see it.
+func _pulse(a: String) -> void:
+	if not pulses.has(a): _act(a, true)
+	pulses[a] = 0.15
+
 func _act(a: String, on: bool) -> void:
 	var ev := InputEventAction.new(); ev.action = a; ev.pressed = on; ev.strength = 1.0 if on else 0.0
 	Input.parse_input_event(ev)
 
-func _move() -> void:
+func _move(run := false) -> void:
 	var v := stick_v
 	for pair in [["right", v.x], ["left", -v.x], ["back", v.y], ["forward", -v.y]]:
 		if pair[1] > 0.12: Input.action_press(pair[0], minf(pair[1] * 1.15, 1.0))
 		else: Input.action_release(pair[0])
+	if run and v.y < 0.3: Input.action_press("run")
+	else: Input.action_release("run")
+	var act: Node = main.get("action") if main else null  # down into a corner at speed: the handbrake
+	if act != null and act.get("car") != null and v.y > 0.5 and absf(v.x) > 0.5 and act.get("car_v") > 6.0: Input.action_press("jump"); drift = true
+	elif drift: Input.action_release("jump"); drift = false
 
 func _reset() -> void:
 	for i in held: _act(held[i], false)
-	held.clear(); stick_id = -1; look_id = -1; stick_v = Vector2.ZERO; _move(); queue_redraw()
+	for a in pulses: _act(a, false)
+	held.clear(); pulses.clear(); taps.clear(); stick_id = -1; look_id = -1; stick_v = Vector2.ZERO; _move(); queue_redraw()
 
 ## The canvas a phone lays its menus and buttons out on: 480 units across the short side (720 on a tablet), whatever its pixels.
 static func fit(w: Window) -> void:
 	var short := minf(w.size.x, w.size.y) / maxf(DisplayServer.screen_get_scale(), 1.0); var n := 720 if short >= 700.0 else 480
 	w.content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS; w.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_EXPAND; w.content_scale_size = Vector2i(n, n)
 
-## QA: every button is whole and on the screen, and the buttons keep clear of the stick.
+## QA: the pause, hero and use buttons are on the screen, and nothing is parked in the lower right.
 func qa_on_screen() -> bool:
-	var all := Rect2(Vector2.ZERO, get_viewport_rect().size)
-	return size.is_equal_approx(all.size) and BTN.all(func(b): return all.encloses(Rect2(_btn_pos(b) - Vector2.ONE * _r() * b[4], Vector2.ONE * 2.0 * _r() * b[4])) and _btn_pos(b).x > size.x * 0.4)
+	var all := Rect2(Vector2.ZERO, get_viewport_rect().size); var corner := Rect2(size * Vector2(0.7, 0.5), size * Vector2(0.3, 0.5))
+	return size.is_equal_approx(all.size) and [_pause(), _who(), _pill(), _close()].all(func(b): return all.encloses(b) and not corner.intersects(b))
 
 ## QA hook: push the stick as if a thumb held it.
 func qa_stick(v: Vector2) -> void:
-	stick_v = v.limit_length(1.0); _move(); queue_redraw()
+	stick_v = v.limit_length(1.0); _move(v.length() > RUN_AT); queue_redraw()
 
-func _process(_dt: float) -> void:
+## QA hook: a finger down or up.
+func qa_finger(at: Vector2, down: bool) -> void:
+	var e := InputEventScreenTouch.new(); e.index = 9; e.position = at; e.pressed = down; _input(e)
+
+func _process(dt: float) -> void:
 	var map_up: bool = main != null and main.get("state") == "map"
 	var on := _live() or map_up
 	if visible != on: visible = on
 	if on_map != map_up: on_map = map_up; queue_redraw()
+	for a in pulses.keys():
+		pulses[a] -= dt
+		if pulses[a] <= 0.0:
+			pulses.erase(a)
+			if not a in held.values(): _act(a, false)
+	if not _live(): return
+	since_tap += dt
+	for i in taps:  # a right thumb held still: gun up or down; straight after a tap, it keeps firing and can drag to sweep
+		var t: Dictionary = taps[i]; t.age += dt
+		if i != look_id or t.moved or t.has("done") or held.has(i) or _radar(t.at): continue
+		if t.again and t.age >= 0.15: held[i] = "shoot"; _act("shoot", true)
+		elif t.age >= AIM_AT: t["done"] = true; _pulse("aim_toggle")
+	var act: Node = main.get("action")
+	var now: String = act.use_label() if act else ""
+	if now != label: label = now; queue_redraw()
 
 func _draw() -> void:
+	if on_map: _button(_close(), "CLOSE", false); return
 	var r := _r()
-	if on_map: _button(CLOSE, false); return
-	var base := stick_o if stick_id >= 0 else Vector2(r * 2.2, size.y - r * 2.2 - 150.0)  # above the radar
-	draw_circle(base, r * 1.4, Color(1, 1, 1, 0.10)); draw_arc(base, r * 1.4, 0, TAU, 48, Color(1, 1, 1, 0.35), 2.0, true)
-	draw_circle(base + stick_v * r * 1.4, r * 0.6, Color(1, 1, 1, 0.45))
-	for b in BTN: _button(b, b[1] in held.values())
+	if stick_id >= 0:
+		draw_circle(stick_o, r * 1.4, Color(1, 1, 1, 0.08)); draw_arc(stick_o, r * 1.4, 0, TAU, 48, Color(1, 1, 1, 0.75 if Input.is_action_pressed("run") else 0.3), 2.0, true)
+		draw_circle(stick_o + stick_v * r * 1.4, r * 0.55, Color(1, 1, 1, 0.45))
+	_button(_pause(), "II", false)
+	if _crew(): _button(_who(), str(main.get("who")).to_upper(), false)
+	if label != "": _button(_pill(), label, "use" in held.values())
 
-func _button(b: Array, down: bool) -> void:
-	var c := _btn_pos(b); var rr: float = _r() * b[4]
-	var fill := Color(0.75, 0.16, 0.13, 0.75 if down else 0.55) if b[1] == "shoot" else Color(0, 0, 0, 0.55 if down else 0.35)
-	draw_circle(c, rr, fill); draw_arc(c, rr, 0, TAU, 40, Color(1, 1, 1, 0.4), 2.0, true)
-	var fs := int(rr * 0.42); var w := font.get_string_size(b[0], HORIZONTAL_ALIGNMENT_CENTER, -1, fs).x
-	draw_string(font, c + Vector2(-w * 0.5, fs * 0.35), b[0], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1, 1, 1, 0.9))
+func _button(at: Rect2, text: String, down: bool) -> void:
+	var box := StyleBoxFlat.new(); box.bg_color = Color(0, 0, 0, 0.65 if down else 0.4)
+	box.set_corner_radius_all(int(at.size.y * 0.5)); box.set_border_width_all(2); box.border_color = Color(1, 1, 1, 0.35); box.anti_aliasing = true
+	draw_style_box(box, at)
+	var fs := 20; var w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	draw_string(font, at.get_center() + Vector2(-w * 0.5, fs * 0.36), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1, 1, 1, 0.95))

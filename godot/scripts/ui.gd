@@ -117,7 +117,7 @@ func street_hud(wanted: int, objective: String, banner: String, hint: String) ->
 	for l in [stars, goal, big, keys, ammo, hp_bg]: l.visible = on
 	money.visible = false
 	stars.text = "★".repeat(wanted) if wanted > 0 else ""
-	if main.touch != null and not (main.pad and main.pad.on): objective = objective.replace("(E)", "(tap CAR)"); hint = ""  # no keys on a phone
+	if main.touch != null and not (main.pad and main.pad.on): objective = objective.replace(" (E)", ""); hint = ""  # no keys on a phone
 	if main.pad: objective = main.pad.prompt(objective)
 	if main.touch != null and mode in ["pause", "settings_pause"]: objective = ""  # the menu is on top of it
 	goal.text = objective; keys.text = hint
@@ -222,11 +222,11 @@ func _fit(cc: Control, v: Control) -> void:
 	var s := _size(); var m := v.get_combined_minimum_size(); cc.pivot_offset = s / 2.0
 	cc.scale = Vector2.ONE * minf(1.0, minf((s.x - 16.0) / maxf(m.x, 1.0), (s.y - 16.0) / maxf(m.y, 1.0)))
 
-## On a phone the objective keeps clear of the thumbs: between the radar and the buttons, or above them held upright.
+## On a phone the objective keeps clear of the thumbs: between the radar and the same margin on the right, or above it held upright.
 func _goal_place() -> void:
 	if main.touch == null: return
 	var s := _size(); var tall := s.y > s.x; goal.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; goal.add_theme_font_size_override("font_size", 17)
-	goal.offset_left = 16.0 if tall else 160.0; goal.offset_right = -16.0 if tall else -300.0
+	goal.offset_left = 16.0 if tall else 160.0; goal.offset_right = -16.0 if tall else -160.0
 	goal.offset_top = -350.0 if tall else -90.0; goal.offset_bottom = -300.0 if tall else -30.0
 	big.offset_top = 250.0 if tall else 96.0; big.add_theme_font_size_override("font_size", 19)
 
@@ -300,7 +300,7 @@ var _bars: Array[ColorRect] = []
 var _bars_tw: Tween
 var bars_on := 0.0
 func letterbox(secs: float) -> void:
-	if main.touch != null: return  # the bars would cover FIRE, RUN and JUMP on a phone
+	if main.touch != null: return  # the bars would sit under the thumbs on a phone
 	if _bars.is_empty():
 		for i in 2:
 			var r := ColorRect.new(); r.color = Color(0, 0, 0, 1); r.mouse_filter = Control.MOUSE_FILTER_IGNORE; add_child(r); move_child(r, 0); _bars.append(r)
@@ -562,7 +562,7 @@ func credits(back: Callable) -> void:
 
 const SETTINGS_TABS := ["GRAPHICS", "CONTROLS", "SOUND", "GAME", "SAVES"]
 const KEY_ROWS := [["Move", "W A S D"], ["Sprint", "Shift"], ["Aim", "Q or right-click"], ["Shoot", "Click or F"], ["Guns", "1 to 6, X"], ["Car", "E"], ["Auto drive", "G, with a waypoint set"], ["Phone", "P"], ["Punch, dodge", "V, B"], ["Radio", ", and ."], ["Switch hero", "Hold Tab"], ["Look back", "C"], ["Pause", "Esc"], ["Map", "M"], ["Map: move", "Drag or arrows"], ["Map: zoom", "Scroll, pinch, + and -"], ["Map: waypoint", "Click"]]
-const TOUCH_ROWS := [["Walk", "Left stick"], ["Look", "Drag on the right"], ["Shoot", "FIRE"], ["Aim", "AIM"], ["Jump", "JUMP"], ["Sprint", "Hold RUN"], ["Car", "CAR"], ["Switch hero", "SWAP"], ["Pause", "II"], ["Map", "MAP, then CLOSE"], ["Map: move", "Drag"], ["Map: waypoint", "Tap"]]  # phones and tablets: the touch.gd buttons
+const TOUCH_ROWS := [["Walk", "Left thumb"], ["Sprint", "Push past the ring"], ["Jump", "Tap on the left, or swipe up"], ["Look", "Drag on the right"], ["Shoot", "Tap on the right"], ["Aim", "Hold on the right"], ["Keep firing", "Tap, then hold"], ["Car, talk, doors", "The button that appears"], ["Drift", "Stick into a lower corner"], ["Switch hero", "Tap your name"], ["Pause", "II"], ["Map", "Tap the radar"], ["Map: move", "Drag"], ["Map: waypoint", "Tap"]]  # phones and tablets: touch.gd
 ## The CONTROLS page lists the bindings the player actually has: touch buttons on a touch device, keys otherwise.
 func controls_rows() -> Array:
 	if main.pad and main.pad.on: return PAD_ROWS.map(func(r): return [r[0], main.pad.names(r[1])])

@@ -822,16 +822,16 @@ const TUTORIAL := [
 	["LOOK AND SHOOT", "Move the mouse to look. Hold right-click or Q to aim, click or F to shoot."],
 	["STAY ALIVE", "Blue rings are guns, green rings are food. Tab switches hero, Esc pauses. Welcome to Vancouver."]]
 
-## The same steps on a phone or tablet, naming touch.gd's stick and buttons instead of keys.
+## The same steps on a phone or tablet, naming touch.gd's thumbs and buttons instead of keys.
 const TUTORIAL_TOUCH := [
-	["WALK", "Push the left stick to walk, hold RUN to sprint. Running uses stamina, the yellow bar."],
-	["TALK", "Someone near you has a job. Walk up to the name over their head and tap CAR."],
-	["GET A CAR", "Walk up to a car and tap CAR. Tap CAR again to get out."],
-	["DRIVE", "Push the stick up for gas, down to brake, left and right to steer. Hold RUN to go faster."],
-	["THE MAP", "Tap MAP to open it: drag to move, tap to set a waypoint, CLOSE to go back."],
+	["WALK", "Drag with your left thumb to walk, push past the ring to sprint, tap or swipe up to jump. Sprinting uses stamina, the yellow bar."],
+	["TALK", "Someone near you has a job. Walk up to the name over their head and tap TALK."],
+	["GET A CAR", "Walk up to a car and tap GET IN. Stop and tap GET OUT."],
+	["DRIVE", "Drag up for gas, down to brake, left and right to steer. Push past the ring to go faster, pull into a corner to drift."],
+	["THE MAP", "Tap the radar: drag to move, tap to set a waypoint, CLOSE to go back."],
 	["THE COPS", "Stars mean they are after you. Get out of their sight and stay there until the stars go."],
-	["LOOK AND SHOOT", "Drag on the right to look. Tap AIM to raise your gun, FIRE to shoot."],
-	["STAY ALIVE", "Blue rings are guns, green rings are food. SWAP switches hero, II pauses. Welcome to Vancouver."]]
+	["LOOK AND SHOOT", "Drag on the right to look, tap to shoot. Hold still to raise or lower your gun, tap then hold to keep firing."],
+	["STAY ALIVE", "Blue rings are guns, green rings are food. Tap your name to switch hero, II pauses. Welcome to Vancouver."]]
 
 ## And on a controller.
 const TUTORIAL_PAD := [
@@ -1035,9 +1035,10 @@ func _qa(dt: float) -> void:
 		if not ok: set_meta("failed", true)
 	if touch and at.call(9.5):
 		touch.qa_stick(Vector2(0, -1)); check.call(Input.get_action_strength("forward") > 0.9 and Engine.get_meta("touch", false), "touch stick pushes forward"); touch.qa_stick(Vector2.ZERO)
-		check.call(touch.qa_on_screen(), "every touch button is on the screen (%s)" % touch.size)
-		check.call(tutorial_cards().size() == TUTORIAL.size() and "tap CAR" in str(tutorial_cards()[2][1]), "the tutorial names touch buttons, not keys")
-		check.call(ui.controls_rows().any(func(r): return r[1] == "FIRE"), "the controls page names touch buttons on a touch device")
+		check.call(touch.qa_on_screen(), "touch buttons are on the screen, none in the lower right (%s)" % touch.size)
+		touch.qa_stick(Vector2(0, -1.5)); var ran := Input.is_action_pressed("run"); touch.qa_stick(Vector2.ZERO); check.call(ran and not Input.is_action_pressed("run"), "pushing past the ring sprints, letting go stops")
+		check.call(tutorial_cards().size() == TUTORIAL.size() and "tap GET IN" in str(tutorial_cards()[2][1]), "the tutorial names touch buttons, not keys")
+		check.call(ui.controls_rows().any(func(r): return r[1] == "Tap on the right"), "the controls page names touch buttons on a touch device")
 	if at.call(2.0): shot.call("_1.png"); check.call(state == "intro", "opening plays after the city loads")
 	if at.call(2.05): check.call(ui.find_child("Scold", true, false) != null, "the Scold card is in the opening")
 	if at.call(5.5):
@@ -1090,6 +1091,20 @@ func _qa(dt: float) -> void:
 		check.call(not ui.money.visible and ui.hud.modulate.a < 0.01, "closing the map hides them again")
 	if at.call(10.0): player.qa_jump = true; set_meta("y0", player.global_position.y)
 	if at.call(10.3): check.call(player.global_position.y - get_meta("y0") > 0.4, "Space jumps (%.2f m up)" % (player.global_position.y - get_meta("y0")))
+	if touch and at.call(10.6):  # after the Space jump has been measured: a flick jumps too
+		var right: Vector2 = touch.size * Vector2(0.75, 0.7)
+		var down := func(a: String) -> bool: Input.flush_buffered_events(); return Input.is_action_pressed(a)
+		touch.since_tap = 9.0; touch.qa_finger(right, true); touch._process(0.45); var aimed: bool = down.call("aim_toggle") and not down.call("shoot"); touch.qa_finger(right, false); touch._process(0.2)
+		check.call(aimed and not down.call("shoot"), "a still thumb raises the gun and fires nothing")
+		if player.aim_lock: player.aim_lock = false
+		touch.qa_finger(right, true); touch.qa_finger(right, false); var fired: bool = down.call("shoot"); touch._process(0.2)
+		check.call(fired and not down.call("shoot"), "a tap on the right shoots once")
+		touch.qa_finger(right, true); touch._process(0.2); var firing: bool = down.call("shoot"); touch.qa_finger(right, false)
+		check.call(firing and not down.call("shoot"), "tap then hold keeps firing until the thumb lifts")
+		touch.qa_finger(right, true); touch.qa_finger(right + Vector2(0, -120), false); var jumped: bool = down.call("jump"); touch._process(0.2)
+		check.call(jumped and not down.call("shoot"), "a flick up jumps")
+		action.entering = true; action.hang = 1.0; var said: String = action.use_label(); action.entering = false; action.hang = 0.0
+		check.call(said == "PULL", "a driver who hangs on puts PULL on the screen")
 	if at.call(11.0):
 		shot.call("_4.png"); player.qa_forward = false
 		var moved: float = player.global_position.distance_to(get_meta("p0"))
