@@ -26,15 +26,15 @@ SLOW, FAST = 60 / 90, 60 / 120   # one beat of the cruise cue and of the chase c
 CAP = lambda text, at=0: (at, text, "small", .5, .87)
 WHO = lambda name: (0, name, "small", .22, .80)
 ACT1 = [("flyover", "title", 0, 3.0, 4, "doors", [CAP("This is Vancouver,", 1)]),
-        ("Ben", "step_drive_to", 1, 8.0, 3, "full", [CAP("where rent costs more than crime.")]),
-        ("Brian", "boom", 0, -0.2, 4, "full", [CAP("So one family went into business.")])]
+        ("Ben", "start_Ben", 0, 142.0, 3, "full", [CAP("where rent costs more than crime.")]),
+        ("Ben", "start_Ben", 0, 133.0, 4, "full", [CAP("So one family went into business.")])]
 ACT2 = [("card-Joshua", "card", 0, 2.5, 3, "full", [WHO("Joshua")]),
         ("card-Ben", "card", 0, 2.5, 3, "full", [WHO("Ben")]),
         ("card-Dad", "card", 0, 2.5, 3, "full", [WHO("Dad")]),
         ("card-Sarah", "card", 0, 2.5, 3, "full", [WHO("Sarah")]),
         ("police", "start_Joshua", 0, 9.5, 3, "full", [CAP("You can drive it,")]),
-        ("Brian", "boom", 0, -2.6, 3, "full", []),
-        ("Brian", "step_kill", 0, 1.5, 3, "full", []),
+        ("Sarah", "boom", 1, -0.6, 3, "full", []),
+        ("Brian", "start_Brian", 0, 5.0, 3, "full", []),
         ("Sarah", "step_chase", 0, 0.7, 2, "full", []),
         ("Boat", "step_drive_to", 1, 5.4, 4, "full", [CAP("or take the boat,")]),
         ("Brookswood", "start_Brian", 0, 56.3, 4, "full", [CAP("all the way to Brookswood,")]),
@@ -66,7 +66,7 @@ def marks(src):
     return out
 
 if HAVE:  # a first cut from the takes that are in: a line whose take is missing borrows another shot, the rest are dropped
-    SPARE = {("Ben", "step_drive_to"): ("Joshua", "start_Joshua", 0, 7.0), ("Brian", "boom"): ("Joshua", "boom", 0, -0.7)}
+    SPARE = {("Ben", "start_Ben"): ("Joshua", "start_Joshua", 0, 7.0)}
     for act in (ACT1, ACT2, ACT3, END):
         act[:] = [SPARE[s[:2]] + s[4:] if s[0] and not take(s[0]) and s[:2] in SPARE and s[6] else s for s in act if not s[0] or take(s[0]) or (s[:2] in SPARE and s[6])]
 
