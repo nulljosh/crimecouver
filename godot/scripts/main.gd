@@ -1260,6 +1260,22 @@ func _qa(dt: float) -> void:
 		qa_done = true; _qa_last.call(check)  # .call: it takes several frames, and _qa must not
 
 ## Stamina, pickups and guns.
+## Hit hard enough, a car leaves the ground, rolls, and stops where it lands: broadside at 100 km/h, in real physics frames.
+func _qa_tumble(check: Callable) -> void:
+	var A: Node = action; var D: Node = A.D
+	var at: Vector2 = city.open_spot(Vector2(120.0, -60.0)); city.near(at)
+	var c: Node3D = A.car_body("sedan"); A.add_child(c); A.cars.append(c); c.global_position = Vector3(at.x, 0, at.y); c.rotation.y = PI / 2.0; c.set_meta("keep", true)   # not towed mid-air
+	var from := c.global_position; var up := 0.0; var tip := 1.0; var n := 0
+	player.global_position = from + Vector3(0, 0.2, 3.4)   # stands in for the car that hits it
+	D.collide(player, Vector2(0, -34), c, Vector2.ZERO, at + Vector2(0, 1.0))
+	var flew: bool = D.flying.size() == 1 and not D.loose.any(func(l): return l.node == c)
+	while n < 720 and is_instance_valid(c) and D.flying.any(func(f): return f.node == c):
+		await get_tree().physics_frame
+		n += 1; up = maxf(up, c.global_position.y); tip = minf(tip, c.global_basis.y.y)
+	var ended: bool = is_instance_valid(c) and D.flying.is_empty()
+	check.call(flew and ended and up > 0.4 and tip < 0.5 and c.global_position.y > -0.5 and c.global_position.y < 2.5 and c.global_position.distance_to(from) > 4.0, "a car hit broadside at 120 km/h flies (%.1f m up), rolls and comes to rest %.0f m away after %.1f s" % [up, c.global_position.distance_to(from), n / 60.0])
+	check.call(c.global_basis.y.y > 0.99 or c in D.burning or D.wrecked(c), "on its wheels it is a car again, on its roof it burns")
+
 ## The last check, on its own frames: booked while walking up to a car. Then the result.
 var qa_done := false
 func _qa_last(check: Callable) -> void:
@@ -1274,6 +1290,7 @@ func _qa_last(check: Callable) -> void:
 	for i in 3: await get_tree().physics_frame  # the walk notices within one; wait longer and earlier checks' timers fire on freed things
 	A.climb_anyway = false
 	check.call(player.visible and not A.entering and A.car == null and player.global_position.distance_to(by) > 20.0, "booked on the way to a car: he stays on his feet at the station, not pulled back")
+	await _qa_tumble(check)
 	print("QA ", "FAILED" if has_meta("failed") else "ALL PASS")
 	get_tree().quit(1 if has_meta("failed") else 0)
 
@@ -2488,6 +2505,8 @@ func _qa_looks(check: Callable) -> void:  # the real mountains, lamps on every s
 
 func _qa_maker(check: Callable) -> void:
 	var A: Node3D = action; var M: Node = maker; A.end_mission(); A.wanted = 0
+	if A.car: A.use(true)
+	var stand: Vector2 = city.open_spot(Vector2(120.0, -60.0)); player.global_position = Vector3(stand.x, 0.2, stand.y); health = 100.0   # wherever the checks before left him
 	for t in M.SAMPLES:
 		var got: Dictionary = M.parse(M.SAMPLES[t]); var ok := true
 		for k in got.def.places: ok = ok and absf(got.def.places[k][0]) < 4000.0 and absf(got.def.places[k][1]) < 4000.0
@@ -2504,7 +2523,7 @@ func _qa_maker(check: Callable) -> void:
 	var starred: bool = A.wanted == 1
 	for k in 40:  # likewise until it pays: the heat drops, the line plays, the money lands
 		if not A.mission.get("passed", false): A.wanted = 0; A._mission(0.1)
-	if not A.mission.get("passed", false): print("maker stuck on ", A.mission.get("id", "nothing"), " step ", A.step())
+	if not A.mission.get("passed", false): print("maker stuck on ", A.mission.get("id", "nothing"), " step ", A.step(), " hero ", A.here(), " spot ", A.mission.get("at", {}), " health ", health, " in car ", A.car != null)
 	check.call(e.is_empty() and starred and A.mission.get("passed", false) and cash == had + 300 and not "QA" in str(A.done), "a mission you wrote plays start to finish and pays (%s, starred %s, passed %s, paid $%d)" % [str(e), starred, A.mission.get("passed", false), cash - had])
 	M.stop(); A.end_mission(); A.wanted = 0; A.banner_t = 0.0; ui.hang_up()
 	var was_mode: String = ui.mode; M.page(ui.clear); var eds: Array = ui.find_children("*", "TextEdit", true, false)

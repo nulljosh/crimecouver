@@ -9,6 +9,7 @@ const FUSE := 5.0          # seconds a car burns before it goes up
 var action: Node3D
 var loose: Array = []      # {node, v: Vector2, spin}
 var burning: Array = []    # car nodes on fire
+var flying: Array = []     # {node, body, y, t, rest}: hit hard enough to leave the ground, the physics engine has them
 var holes: Array = []      # bullet hole quads, oldest first
 var chained := 0           # knocked cars that hit another car (QA)
 var casings := 0           # brass thrown so far (QA)
@@ -226,7 +227,42 @@ func collide(a: Node3D, va: Vector2, b: Node3D, vb: Vector2, at: Vector2) -> Dic
 	for l in loose: if l.node == b: known = l
 	if known == null: known = {"node": b, "v": vb, "spin": 0.0}; loose.append(known); b.set_meta("tow", true)
 	known.v += push / mb; known.spin = clampf(known.spin - r.cross(push) / ib, -5.0, 5.0); known.rock = clampf(j / mb * 0.016, 0.0, 0.16); known.t = 0.0
+	if push.length() / mb > FLING: launch(b, known.v, known.spin, (known.v as Vector2).length() * 0.2)
 	return {"v": va - push / ma, "spin": clampf(ra.cross(push) / ia, -2.2, 2.2)}
+
+const FLING := 14.0   # a car knocked faster than this (a hit at about 90 km/h) leaves the ground instead of sliding
+
+## Hand a car to the physics engine: it flies, rolls, bounces off buildings and lands how it lands.
+func launch(n: Node3D, v: Vector2, spin: float, up: float) -> void:
+	for l in loose.duplicate(): if l.node == n: loose.erase(l)
+	for f in flying: if f.node == n: return
+	n.set_meta("tow", true)
+	var e := half(n); var b := RigidBody3D.new(); b.mass = mass(n) * 1000.0; b.collision_layer = 0; b.collision_mask = 3; b.continuous_cd = true; b.can_sleep = false
+	b.center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM; b.center_of_mass = Vector3(0, e.y * 0.8, 0); b.angular_damp = 0.4
+	var pm := PhysicsMaterial.new(); pm.friction = 0.55; pm.bounce = 0.15; b.physics_material_override = pm
+	var s := CollisionShape3D.new(); var box := BoxShape3D.new(); box.size = e * 2.0; s.shape = box; s.position.y = e.y; b.add_child(s); add_child(b)
+	b.global_position = n.global_position + Vector3(0, 0.05, 0); b.global_rotation = n.global_rotation
+	for o in [n, action.car]:   # not off its own box, nor off the car that is still touching it
+		if is_instance_valid(o) and (o as Node).has_node("Solid"): b.add_collision_exception_with(o.get_node("Solid"))
+	b.linear_velocity = Vector3(v.x, up, v.y)
+	var d := Vector3(v.x, 0, v.y).normalized(); var side := absf(d.dot(n.global_basis.x))   # broadside it rolls, end on it mostly slides
+	b.angular_velocity = Vector3.UP.cross(d) * v.length() * (0.06 + 0.2 * side) + Vector3.UP * spin
+	flying.append({"node": n, "body": b, "y": n.position.y, "t": 0.0, "rest": 0.0})
+
+func _physics_process(dt: float) -> void:
+	for f in flying.duplicate():
+		if not is_instance_valid(f.node): f.body.queue_free(); flying.erase(f); continue
+		var n: Node3D = f.node; var b: RigidBody3D = f.body; f.t += dt
+		n.global_position = b.global_position; n.global_rotation = b.global_rotation
+		f.rest = f.rest + dt if b.linear_velocity.length() < 0.4 and b.angular_velocity.length() < 0.4 else 0.0
+		if f.rest > 0.4 or f.t > 9.0 or b.global_position.y < -1.0 or n == action.car: _land(f)
+
+## It has come to rest. On its wheels it is a car again; on its side or roof it stays there and catches fire.
+func _land(f: Dictionary) -> void:
+	var n: Node3D = f.node; flying.erase(f); f.body.queue_free()
+	if n.global_basis.y.y > 0.8 or n == action.car or n.global_position.y < -1.0:
+		n.rotation.x = 0.0; n.rotation.z = 0.0; n.position.y = f.y
+	elif not wrecked(n): hit(n, n.global_position + Vector3(0, 0.8, 0), Vector3.DOWN, maxf(1.0, (hp(n) - 20.0) * (2.0 if int(n.get_meta("plate", 0)) > 0 else 1.0)))
 
 ## A round lands: on a car (ping, sparks, 8 damage), a pedestrian (a red puff) or the world (dust and a hole).
 func impact(at: Vector3, normal: Vector3, what: String, n: Node3D = null) -> void:
@@ -270,12 +306,10 @@ func explode(n: Node3D) -> void:
 	var l := OmniLight3D.new(); l.light_color = Color(1.0, 0.6, 0.25); l.omni_range = 28.0; l.light_energy = 14.0; add_child(l); l.global_position = at
 	var tw := create_tween(); tw.tween_property(l, "light_energy", 0.0, 0.9); tw.tween_callback(l.queue_free)
 	_scuff(n, 1.6)
-	var y0 := n.position.y; var tilt := randf_range(-0.35, 0.35)
-	var hop := create_tween(); hop.tween_property(n, "position:y", y0 + 1.4, 0.25).set_ease(Tween.EASE_OUT); hop.parallel().tween_property(n, "rotation:z", tilt, 0.25)
-	hop.tween_property(n, "position:y", y0, 0.3).set_ease(Tween.EASE_IN)
 	_shake(at, 1.0)
 	if action.hero().global_position.distance_to(at) < 30.0: slowmo(0.6)
 	action.blown(n, at)
+	launch(n, Vector2.from_angle(randf() * TAU) * 2.5, randf_range(-1.0, 1.0), 6.0)
 
 func tick(dt: float) -> void:
 	for n in burning.duplicate():
@@ -307,6 +341,8 @@ func tick(dt: float) -> void:
 
 func clear() -> void:
 	loose.clear(); burning.clear()
+	for f in flying: f.body.queue_free()
+	flying.clear()
 	for h in holes:
 		if is_instance_valid(h): h.queue_free()
 	holes.clear()
