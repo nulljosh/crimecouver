@@ -4,7 +4,7 @@ All the releases, newest first. Every version is tagged on GitHub with builds at
 
 ## Unreleased
 
-- Granville Street has its theatre-row neon, from Robson down to Davie.
+- Downtown streets: neon down Granville's theatre row, shop awnings on Robson and Pacific Centre's glass front.
 - Browser: the mountains no longer paint a stripe across the street, and one click starts the game.
 - A name over someone's head no longer fills the screen when you walk past them.
 

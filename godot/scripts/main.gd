@@ -1399,7 +1399,8 @@ func _qa_runner(check: Callable) -> void:
 		var st = city.store; var was: Dictionary = A.mission
 		var shut: Array = HEROES.keys().filter(func(n: String): var at: Vector2 = city.open_spot(HEROES[n].at); return Geometry2D.is_point_in_polygon(at, st.LOT) or city.blocked(at))
 		check.call(shut.is_empty(), "nobody starts inside a wall or a locked store%s" % ("" if shut.is_empty() else " (%s)" % ", ".join(shut)))
-		check.call(city.granville != null and city.granville.count >= 20, "Granville Street has its neon (%d signs)" % (city.granville.count if city.granville else 0))
+		var fr: Dictionary = city.frontage.counts if city.frontage else {}
+		check.call(fr.get("neon", 0) >= 20 and fr.get("shop", 0) >= 15 and fr.get("mall", 0) >= 4, "Granville has its neon, Robson its awnings and Pacific Centre its glass (%s)" % str(fr))
 		check.call(st != null and st.intact and city.blocked(Vector2(9.0, 3.0)) and city.blocked(Vector2(0.0, 24.0)) and not city.blocked(st.TABLES[0] + Vector2(1.6, 0.0)), "the Orchard Store stands at Howe and Georgia: glass walls, an open floor")
 		var here_was: Vector3 = player.global_position
 		player.global_position = Vector3(st.DOOR.x - 1.2, 0.2, st.DOOR.y); A.mission = {}; A.use()

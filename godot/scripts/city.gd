@@ -13,8 +13,8 @@ const ROAD_W := {"trunk": 16.0, "primary": 14.0, "secondary": 12.0, "tertiary": 
 const FOOT := ["footway", "pedestrian"]
 const Store := preload("res://scripts/store.gd")
 const Gallery := preload("res://scripts/gallery.gd")
-const Granville := preload("res://scripts/granville.gd")
-var granville: Node3D
+const Frontage := preload("res://scripts/frontage.gd")
+var frontage: Node3D
 var store: Node3D   # downtown only
 var downtown := false
 const HALLS := ["Waterfront Station"]   # buildings you can walk into: a shell with doorways and a furnished hall inside
@@ -60,7 +60,7 @@ var stats := {}
 func clear() -> void:
 	for c in get_children(): c.queue_free()
 	_blds.clear(); _live.clear(); _feet.clear(); _todo.clear(); _at = Vector2i.MAX
-	store = null; granville = null
+	store = null; frontage = null
 	_blocks.clear(); _wet.clear(); _lot_grid.clear(); _forest.clear(); _streets.clear(); _road_pts.clear(); _open_grid.clear(); named.clear(); kerb_pts = PackedVector2Array(); _drive.clear(); stats.clear()
 
 func build(d: Dictionary) -> void:
@@ -100,9 +100,8 @@ func build(d: Dictionary) -> void:
 	_port_mann(d.get("roads", []))
 	await _buildings(d.get("buildings", []))
 	await _stalls(d.get("lots", []))
-	if downtown:   # the neon goes up once there are walls to hang it on
-		granville = Granville.new(); add_child(granville); var m: Node = get_parent()
-		granville.build(self, m.from_latlon(Granville.FROM, "downtown"), m.from_latlon(Granville.TO, "downtown")); stats.neon = granville.count
+	if downtown:   # signs and awnings go up once there are walls to hang them on
+		frontage = Frontage.new(); add_child(frontage); frontage.build(self, get_parent()); stats.fronts = frontage.counts
 	print("city ", stats)
 
 func _key(x: float, z: float, size: float) -> Vector2i:
