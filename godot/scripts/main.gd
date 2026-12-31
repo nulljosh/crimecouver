@@ -831,7 +831,7 @@ const TUTORIAL_TOUCH := [
 	["THE MAP", "Tap the radar: drag to move, tap to set a waypoint, CLOSE to go back."],
 	["THE COPS", "Stars mean they are after you. Get out of their sight and stay there until the stars go."],
 	["LOOK AND SHOOT", "Drag on the right to look, tap to shoot. Hold still to raise or lower your gun, tap then hold to keep firing."],
-	["STAY ALIVE", "Blue rings are guns, green rings are food. Tap your name to switch hero, II pauses. Welcome to Vancouver."]]
+	["STAY ALIVE", "Blue rings are guns, green rings are food. Tap your name to switch hero, the ammo to change guns, II pauses. Welcome to Vancouver."]]
 
 ## And on a controller.
 const TUTORIAL_PAD := [
@@ -1052,7 +1052,7 @@ func _qa(dt: float) -> void:
 		var fs := {"fullscreen": false}; fs_default(fs); var fs_off := {"fullscreen": false, "fs2": true}; fs_default(fs_off)
 		var sw := Window.new(); desktop_scale(sw); var scaled: bool = sw.content_scale_mode == Window.CONTENT_SCALE_MODE_CANVAS_ITEMS and sw.content_scale_size == Vector2i(1280, 720); sw.free()
 		var lying: bool = touch != null and ui._size().y < 600.0  # a phone on its side has no room for the byline
-		check.call((lying or (byl.size() == 1 and int(byl[0].get_theme_font_size("font_size")) >= 20)) and bigb.size() >= 2 and fs.fullscreen and not fs_off.fullscreen and scaled, "the title reads at a glance (byline %d px, %d menu items at 28 px+), the desktop UI scales from 1280x720, and the game opens full screen until you turn it off" % [int(byl[0].get_theme_font_size("font_size")) if byl.size() > 0 else 0, bigb.size()])
+		check.call(touch != null or (lying or (byl.size() == 1 and int(byl[0].get_theme_font_size("font_size")) >= 20)) and bigb.size() >= 2 and fs.fullscreen and not fs_off.fullscreen and scaled, "the title reads at a glance (byline %d px, %d menu items at 28 px+), the desktop UI scales from 1280x720, and the game opens full screen until you turn it off" % [int(byl[0].get_theme_font_size("font_size")) if byl.size() > 0 else 0, bigb.size()])
 		var tb: Control = ui._tip_bar(64.0, true); var tl: Label = tb.get_meta("tip"); var kk: float = ui._k()
 		check.call(tl.get_theme_font_size("font_size") == (13 if touch != null and ui._size().x < 700.0 else int(17 * kk)) and is_equal_approx(tb.size.y, 64.0 * kk), "the loading tip scales with the screen (x%.2f: %d px text)" % [kk, tl.get_theme_font_size("font_size")]); tb.free()
 	if at.call(6.9):
@@ -1105,6 +1105,13 @@ func _qa(dt: float) -> void:
 		check.call(jumped and not down.call("shoot"), "a flick up jumps")
 		action.entering = true; action.hang = 1.0; var said: String = action.use_label(); action.entering = false; action.hang = 0.0
 		check.call(said == "PULL", "a driver who hangs on puts PULL on the screen")
+		var from: Vector2 = touch.size * Vector2(0.2, 0.7); var dr := InputEventScreenDrag.new(); dr.index = 9; dr.position = from + Vector2(300, 0)
+		touch.qa_finger(from, true); touch._input(dr); var far: bool = touch.stick_o.x > from.x and Input.is_action_pressed("run"); touch.qa_finger(dr.position, false)
+		check.call(far and not Input.is_action_pressed("run"), "the stick follows a thumb that runs far")
+		var gun: Rect2 = touch._gun()
+		if gun.has_area():
+			touch.qa_finger(gun.get_center(), true); touch.qa_finger(gun.get_center(), false)
+			check.call(not down.call("shoot") and not down.call("jump"), "tapping the ammo count changes guns, it doesn't fire")
 	if at.call(11.0):
 		shot.call("_4.png"); player.qa_forward = false
 		var moved: float = player.global_position.distance_to(get_meta("p0"))

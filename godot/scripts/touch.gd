@@ -21,6 +21,7 @@ var label := ""     # what the one button says; "" hides it
 var font: Font
 var on_map := false
 var drift := false
+var learned := {}  # the two faint hints go once you have moved and shot
 static func wanted() -> bool:
 	return "--touch" in OS.get_cmdline_user_args() or OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios") \
 		or OS.has_feature("web") and bool(JavaScriptBridge.eval("navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform)", true))  # iPadOS Safari says Mac
@@ -44,6 +45,12 @@ func _pill() -> Rect2:  # where the right thumb already is, above the lower righ
 	return Rect2(at - Vector2(90.0, 30.0), Vector2(180.0, 60.0))
 func _pause() -> Rect2: return Rect2(size.x * 0.5 - 28.0, _top() - 28.0, 56.0, 56.0)
 func _who() -> Rect2: return Rect2(size.x * 0.5 + 40.0, _top() - 28.0, 120.0, 56.0)
+func _gun() -> Rect2:  # the ammo count, top right: tap it for the next gun
+	var u: Node = main.get("ui") if main else null
+	var a: Label = u.get("ammo") if u else null
+	if a == null or not a.is_visible_in_tree() or a.text == "": return Rect2()
+	var r := a.get_global_rect()
+	return Rect2(r.end.x - 200.0, r.position.y - 16.0, 200.0, 56.0)
 func _close() -> Rect2: return Rect2(size.x * 0.5 - 80.0, size.y - 88.0, 160.0, 60.0)
 func _radar(at: Vector2) -> bool:
 	var m: Control = main.get("map") if main else null
@@ -63,7 +70,8 @@ func _input(e: InputEvent) -> void:
 		var sh = main.get("shops")
 		if e.pressed and sh != null and sh.tap(e.position): get_viewport().set_input_as_handled(); return  # the gun counter's rows
 		if e.pressed:
-			if label != "" and _pill().has_point(e.position): held[e.index] = "use"; _act("use", true)
+			if label != "" and _pill().has_point(e.position): held[e.index] = "use"; _act("use", true); Input.vibrate_handheld(12)
+			elif _gun().has_point(e.position): main.action.next_weapon()
 			elif _pause().has_point(e.position): _pulse("ui_cancel")
 			elif _crew() and _who().has_point(e.position): _pulse("swap")
 			else:
@@ -82,7 +90,7 @@ func _input(e: InputEvent) -> void:
 				elif not t.moved:
 					if _radar(t.at): _pulse("map")
 					elif t.at.x < size.x * 0.45: _pulse("jump")
-					else: _pulse("shoot"); since_tap = 0.0
+					else: _pulse("shoot"); since_tap = 0.0; learned["shoot"] = true
 			taps.erase(e.index)
 			if held.has(e.index): _act(held[e.index], false); held.erase(e.index)
 			if e.index == stick_id: stick_id = -1; stick_v = Vector2.ZERO; _move()
@@ -93,6 +101,9 @@ func _input(e: InputEvent) -> void:
 		if t != null and e.position.distance_to(t.at) > SLOP: t.moved = true
 		if e.index == stick_id:
 			var raw: Vector2 = (e.position - stick_o) / (_r() * 1.4)
+			if raw.length() > 1.8:  # the stick follows a thumb that runs far, so turning back is a short trip
+				stick_o = e.position - raw.normalized() * _r() * 1.4 * 1.8; raw = raw.normalized() * 1.8
+			if raw.length() > 0.3: learned["move"] = true
 			stick_v = raw.limit_length(1.0); _move(raw.length() > RUN_AT); queue_redraw()
 		elif e.index == look_id:
 			var p: Node = main.get("player")
@@ -161,7 +172,7 @@ func _process(dt: float) -> void:
 		var t: Dictionary = taps[i]; t.age += dt
 		if i != look_id or t.moved or t.has("done") or held.has(i) or _radar(t.at): continue
 		if t.again and t.age >= 0.15: held[i] = "shoot"; _act("shoot", true)
-		elif t.age >= AIM_AT: t["done"] = true; _pulse("aim_toggle")
+		elif t.age >= AIM_AT: t["done"] = true; _pulse("aim_toggle"); Input.vibrate_handheld(12)
 	var act: Node = main.get("action")
 	var now: String = act.use_label() if act else ""
 	if now != label: label = now; queue_redraw()
@@ -172,9 +183,16 @@ func _draw() -> void:
 	if stick_id >= 0:
 		draw_circle(stick_o, r * 1.4, Color(1, 1, 1, 0.08)); draw_arc(stick_o, r * 1.4, 0, TAU, 48, Color(1, 1, 1, 0.75 if Input.is_action_pressed("run") else 0.3), 2.0, true)
 		draw_circle(stick_o + stick_v * r * 1.4, r * 0.55, Color(1, 1, 1, 0.45))
+	if not learned.has("move") and stick_id < 0: _hint(Vector2(0.17, 0.5), "drag to move")
+	if not learned.has("shoot"): _hint(Vector2(0.72, 0.62), "drag to look · tap to shoot")
 	_button(_pause(), "II", false)
-	if _crew(): _button(_who(), str(main.get("who")).to_upper(), false)
+	if _crew(): _button(_who(), str(main.get("who")).to_upper() + " ›", false)
 	if label != "": _button(_pill(), label, "use" in held.values())
+
+func _hint(at: Vector2, text: String) -> void:
+	var w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x; var p := size * at - Vector2(w * 0.5, 0.0)
+	draw_string_outline(font, p, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, 6, Color(0, 0, 0, 0.45))
+	draw_string(font, p, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(1, 1, 1, 0.75))
 
 func _button(at: Rect2, text: String, down: bool) -> void:
 	var box := StyleBoxFlat.new(); box.bg_color = Color(0, 0, 0, 0.65 if down else 0.4)

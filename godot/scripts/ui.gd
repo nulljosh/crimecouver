@@ -300,7 +300,6 @@ var _bars: Array[ColorRect] = []
 var _bars_tw: Tween
 var bars_on := 0.0
 func letterbox(secs: float) -> void:
-	if main.touch != null: return  # the bars would sit under the thumbs on a phone
 	if _bars.is_empty():
 		for i in 2:
 			var r := ColorRect.new(); r.color = Color(0, 0, 0, 1); r.mouse_filter = Control.MOUSE_FILTER_IGNORE; add_child(r); move_child(r, 0); _bars.append(r)
@@ -562,7 +561,7 @@ func credits(back: Callable) -> void:
 
 const SETTINGS_TABS := ["GRAPHICS", "CONTROLS", "SOUND", "GAME", "SAVES"]
 const KEY_ROWS := [["Move", "W A S D"], ["Sprint", "Shift"], ["Aim", "Q or right-click"], ["Shoot", "Click or F"], ["Guns", "1 to 6, X"], ["Car", "E"], ["Auto drive", "G, with a waypoint set"], ["Phone", "P"], ["Punch, dodge", "V, B"], ["Radio", ", and ."], ["Switch hero", "Hold Tab"], ["Look back", "C"], ["Pause", "Esc"], ["Map", "M"], ["Map: move", "Drag or arrows"], ["Map: zoom", "Scroll, pinch, + and -"], ["Map: waypoint", "Click"]]
-const TOUCH_ROWS := [["Walk", "Left thumb"], ["Sprint", "Push past the ring"], ["Jump", "Tap on the left, or swipe up"], ["Look", "Drag on the right"], ["Shoot", "Tap on the right"], ["Aim", "Hold on the right"], ["Keep firing", "Tap, then hold"], ["Car, talk, doors", "The button that appears"], ["Drift", "Stick into a lower corner"], ["Switch hero", "Tap your name"], ["Pause", "II"], ["Map", "Tap the radar"], ["Map: move", "Drag"], ["Map: waypoint", "Tap"]]  # phones and tablets: touch.gd
+const TOUCH_ROWS := [["Walk", "Left thumb"], ["Sprint", "Push past the ring"], ["Jump", "Tap on the left, or swipe up"], ["Look", "Drag on the right"], ["Shoot", "Tap on the right"], ["Aim", "Hold on the right"], ["Keep firing", "Tap, then hold"], ["Car, talk, doors", "The button that appears"], ["Drift", "Stick into a lower corner"], ["Switch hero", "Tap your name"], ["Change gun", "Tap the ammo count"], ["Pause", "II"], ["Map", "Tap the radar"], ["Map: move", "Drag"], ["Map: waypoint", "Tap"]]  # phones and tablets: touch.gd
 ## The CONTROLS page lists the bindings the player actually has: touch buttons on a touch device, keys otherwise.
 func controls_rows() -> Array:
 	if main.pad and main.pad.on: return PAD_ROWS.map(func(r): return [r[0], main.pad.names(r[1])])
