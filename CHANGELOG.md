@@ -2,6 +2,12 @@
 
 All the releases, newest first. Every version is tagged on GitHub with builds attached.
 
+## 6.2.0
+
+- Real physics for hard crashes: hit a car at about 90 km/h or more and it leaves the ground, rolls, bounces off buildings and stops where it lands. On its wheels you can still drive it; on its roof it burns.
+- Cars that blow up are thrown for real, and don't always land the right way up.
+- New trailer and let's play on the website.
+
 ## 6.1.3
 
 - The map marks your own house, if your computer has one built, and its front door now opens with E (Triangle on a controller).
