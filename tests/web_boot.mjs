@@ -46,7 +46,7 @@ const crashed = open({ w: 393, h: 760, dpr: 3, ua: 'iPhone', session: { vvLive: 
 check(crashed.local.vvLite === '1' && /memory/.test(crashed.els.b.textContent), 'a page the browser reloaded by itself says why and comes back lighter');
 
 const p = open({ w: 1440, h: 900, dpr: 1, search: '?play=1' }); await settle();
-check(p.asked.every((u) => !/pck/.test(u) || /^index/.test(u)) && p.win.vv.play && !p.win.vv.awake && p.asked.some((u) => /^index\.wasm\?v=/.test(u)) && p.asked.some((u) => /maps\/downtown\.start\.json\?v=/.test(u)) && !p.asked.some((u) => /downtown\.json/.test(u)), 'the engine, its data and the start map download at once, by version, and nothing else');
+check(p.asked.every((u) => !/pck/.test(u) || /^index/.test(u)) && p.win.vv.play && !p.win.vv.awake && p.asked.some((u) => /^index\.wasm\?v=/.test(u)) && p.asked.some((u) => /maps\/brookswood\.start\.json\?v=/.test(u)) && !p.asked.some((u) => /downtown\.json/.test(u)), 'the engine, its data and the start map download at once, by version, and nothing else');
 const soon = JSON.parse(p.win.vvMaps.cut('downtown', 0, 0, 500, 1000, 1000));
 check(soon.part && soon.buildings.length === 500, 'a new game starts from the start map alone');
 check(p.win.vvMaps.cut('downtown', 2000, 0, 500, 1000, 1000) === '', 'a hero somewhere else waits for the whole map'); await settle();
