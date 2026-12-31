@@ -2532,7 +2532,7 @@ func _physics_process(dt: float) -> void:
 	_populate(dt); _walk(dt); traffic.tick(dt)
 	if car and mission.has("ride") and car == mission.get("car"): _ride(dt)  # riding shotgun: Dad has the wheel
 	elif car: _autopilot(dt); _drive(dt)
-	else: _keep_out_of_cars()
+	elif not entering: _keep_out_of_cars()  # walking round to a door hugs the body: the net shoved him back as fast as he walked, for ever
 	headlights()
 	D.tick(dt)
 	if hero(): hero().mag_in(reload_t <= 0.0)  # the magazine is out while he reloads
