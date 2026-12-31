@@ -2,6 +2,10 @@
 
 All the releases, newest first. Every version is tagged on GitHub with builds attached.
 
+## Unreleased
+
+- The map marks your own house, if your computer has one built, and its front door now opens with E (Triangle on a controller).
+
 ## 6.1.2
 
 - Fixed: getting into a car could freeze you a few steps from the door.

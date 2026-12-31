@@ -363,6 +363,10 @@ func _draw() -> void:
 		_icon(_to_screen(main.shops.gun_at, here), Color("#ff8a3b"), "G")
 		_icon(_to_screen(main.shops.spray_at, here), Color("#5ab4ff"), "R")
 		for h in main.shops.homes: _icon(_to_screen(h.at, here), Color.WHITE, "H")
+	if main.house and main.city.home_lot != Vector2.INF:  # your own house, on a computer that has its file
+		var at := _to_screen(main.city.home_lot, here)
+		_icon(at, Color("#5fd35a"), "H")
+		if full: draw_string(main.ui.display, at + Vector2(-36, -26), "OUR HOUSE", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color.WHITE)
 		for t in main.shops.threads:
 			if full or t.distance_to(here) < 600.0: _icon(_to_screen(t, here), Color("#c9a0ff"), "C")
 		for p in main.shops.parlours:  # barber, cafe (F, food) and pawn shop
