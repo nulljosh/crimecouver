@@ -17,7 +17,7 @@ from PIL import Image, ImageDraw, ImageFont
 here = Path(__file__).parent; root = here.parents[1]
 DRAFT = "--draft" in sys.argv; argv = [a for a in sys.argv[1:] if not a.startswith("--")]
 foot = Path(argv[0]); out = Path(argv[1]) if len(argv) > 1 else here / "out"; tmp = out / "cut"; tmp.mkdir(parents=True, exist_ok=True)
-W, H = (960, 540) if DRAFT else (1920, 1080)
+W, H = (960, 540) if DRAFT else (1280, 720) if "--720" in sys.argv else (1920, 1080)  # --720: footage filmed at 720p, and the site takes 720p
 FPS, RATE = 30, 48000; HOP = RATE // FPS
 NIGHT, PAPER, RED, GOLD = (12, 13, 16), (243, 241, 236), (224, 54, 44), (232, 178, 26)  # site/css/brand.css
 script = json.loads(Path(os.environ.get("GUIDE_SCRIPT", here / "script.json")).read_text())  # another script, to try a cut out
@@ -48,7 +48,8 @@ if "--marks" in sys.argv:  # what there is to cut on
 # --- Every line: how long it runs and which pieces of film it gets ---
 lines, segs, clock = [], [], 0
 for line in script:
-    voice = next((p for x in (".m4a", ".wav", ".mp3") if (p := here / "voice-real" / f"{line['id']}{x}").exists()), here / "voice" / f"{line['id']}.mp3")  # a real recording beats the generated one; said = seconds(voice)
+    voice = next((p for x in (".m4a", ".wav", ".mp3") if (p := here / "voice-real" / f"{line['id']}{x}").exists()), here / "voice" / f"{line['id']}.mp3")  # a real recording beats the generated one
+    said = seconds(voice)
     wait, after = line.get("wait", .15), line.get("after", .5)
     n = round((wait + said + after) * FPS); shots = line["shots"]; whole = sum(s[4] if len(s) > 4 else 1 for s in shots); left = n
     for k, s in enumerate(shots):
