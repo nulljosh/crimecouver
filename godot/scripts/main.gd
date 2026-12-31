@@ -3285,6 +3285,7 @@ func _demo(dt: float) -> void:
 		if near and str(A.step().get("type", "")) in ["kill", "chase", "hold"]: set_meta("fprog_t", 0.0)  # fighting by the target: standing still is the point
 		elif not has_meta("fprog_at") or me0.distance_to(get_meta("fprog_at")) > 1.5: set_meta("fprog_at", me0); set_meta("fprog_t", 0.0)
 		set_meta("fprog_t", get_meta("fprog_t", 0.0) + dt)
+		if A.entering: set_meta("fprog_t", 0.0)  # walking round to the car door is not being stuck: snapping him away made him walk back, for ever
 		if get_meta("fprog_t") > 3.0 and near:  # wedged beside the goal (a wreck between him and the MacBook): round to a free spot next to it
 			for k in 8:
 				var q2: Vector2 = to0 + Vector2.from_angle(k * TAU / 8.0) * 1.2
