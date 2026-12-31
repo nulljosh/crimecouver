@@ -2095,6 +2095,16 @@ func _qa_shore(check: Callable) -> void:
 	else: check.call(false, "a tree to drive into")
 	c.set_meta("wheel", 0.0); A.car_v = 15.0; A.auto.steer = 1.0; var h0: float = A.car_h; A._drive(1.0 / 60.0)
 	check.call(absf(angle_difference(h0, A.car_h)) * 60.0 < 0.2 * A.turn_rate(15.0), "the wheel turns, it doesn't snap")
+	# the slide: held round a bend it stays on its line, on the handbrake the back steps out, leaves marks, and grips again
+	var road: Vector2 = city.open_spot(Vector2(120.0, -60.0)); var slid: Callable = func(hand: bool) -> float:
+		c.global_position = Vector3(road.x, 0, road.y); A.car_h = 0.0; A.car_v = 17.0; A.car_side = 0.0; c.set_meta("wheel", 1.0); A.auto.throttle = 1.0; A.auto.steer = 1.0; A.auto.hand = hand
+		var most := 0.0
+		for i in 30: A._drive(1.0 / 60.0); most = maxf(most, absf(A.car_side))
+		return most
+	var laid: int = A.tyres.made; var held: float = slid.call(false); var let_go: float = slid.call(true); var marked: int = A.tyres.made - laid
+	A.auto.hand = false; A.auto.steer = 0.0; for i in 90: A._drive(1.0 / 60.0)
+	check.call(held < 0.5 and let_go > 3.0 and marked > 4 and absf(A.car_side) < 0.1, "a bend holds the road (%.1f m/s sideways), the handbrake lets the back out (%.1f), leaves %d tyre marks, and it grips again" % [held, let_go, marked])
+	A.auto.erase("hand"); A.car_side = 0.0
 	A.auto.erase("throttle"); A.auto.erase("steer")
 	check.call(not swam and gone > 1.0 and gone < 20.0, "the shore stops a car: no driving on water (%.1f m, then the edge)" % gone)
 	if A.car: A.use(true)

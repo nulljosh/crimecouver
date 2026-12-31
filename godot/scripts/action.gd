@@ -117,6 +117,7 @@ func _ready() -> void:
 	flash = OmniLight3D.new(); flash.light_color = Color("#ffd27a"); flash.omni_range = 6.0; flash.light_energy = 0.0; add_child(flash)
 	traffic = preload("res://scripts/traffic.gd").new(); add_child(traffic); traffic.setup(self)
 	D = preload("res://scripts/damage.gd").new(); D.action = self; add_child(D)
+	tyres = preload("res://scripts/tyres.gd").new(); add_child(tyres); tyres.setup(D)
 	fists = preload("res://scripts/fight.gd").new(); fists.A = self; add_child(fists)
 	folk = preload("res://scripts/life.gd").new(); folk.main = main; folk.action = self; folk.city = city; add_child(folk)
 	door_snd = AudioStreamPlayer3D.new(); door_snd.stream = load("res://assets/audio/door.ogg"); door_snd.bus = "SFX"; door_snd.volume_db = -5.0; door_snd.unit_size = 4.0; add_child(door_snd)  # a door thunk: the crunch, short and high
@@ -1022,7 +1023,7 @@ func use(quick := false) -> void:
 		var was := car
 		var out: Vector3 = car.global_position + step
 		var seat: Vector3 = car.global_position + step.normalized() * (step.length() - 1.0)  # the open door, just clear of the body
-		car = null; car_v = 0.0; _car_audio_off()
+		tyres.rest(car); car = null; car_v = 0.0; car_side = 0.0; _car_audio_off()
 		h.driving = false; h.speed_kick = 0.0
 		if animate:  # getting out: the door swings, he climbs out of the seat and clear of the car
 			entering = true
@@ -1066,7 +1067,7 @@ func use(quick := false) -> void:
 	if not is_instance_valid(best) or D.wrecked(best): h.set_physics_process(true); h.collision_layer = 1; h.collision_mask = 3; h.visible = true; if is_instance_valid(best): Driver.unseat(best)
 	if not is_instance_valid(best) or D.wrecked(best): return  # it blew up as he got in: he's still on foot
 	_unpin(best)
-	car = best; car_h = best.rotation.y; car_v = 0.0; smooth(best)
+	car = best; car_h = best.rotation.y; car_v = 0.0; car_side = 0.0; smooth(best)
 	h.visible = false; h.set_physics_process(false); h.collision_layer = 0; h.collision_mask = 0; h.velocity = Vector3.ZERO
 	h.driving = true
 	engine.play()
@@ -1189,12 +1190,20 @@ func _drive(dt: float) -> void:
 	car_top = top
 	car_v = move_toward(car_v, thr * top if thr != 0.0 else 0.0, (11.0 * (1.0 + 0.25 * tune) if thr != 0.0 else 6.0) * dt)
 	st = move_toward(float(car.get_meta("wheel", 0.0)), st, (4.0 if st != 0.0 else 6.0) * dt); car.set_meta("wheel", st)  # the wheel takes a quarter second to turn: a key is all or nothing, and the car snapped round with it
+	var h0 := car_h; var hand: bool = (Input.is_action_pressed("jump") or auto.get("hand", false)) and not boat
 	car_h += (st * signf(car_v) * turn_rate(car_v) + car_kick) * dt; car_kick = move_toward(car_kick, 0.0, 5.0 * dt)
-	if Input.is_action_pressed("jump") and not boat:  # handbrake: the back steps out and it scrubs speed off
-		car_h += st * signf(car_v) * turn_rate(car_v) * 0.8 * dt; car_v = move_toward(car_v, 0.0, 14.0 * dt)
+	if hand:  # handbrake: the back steps out and it scrubs speed off
+		car_h += st * signf(car_v) * turn_rate(car_v) * 0.8 * dt; car_v = move_toward(car_v, 0.0, 8.0 * dt)
 	var fwd := Vector2(-sin(car_h), -cos(car_h))
+	if boat: car_side = 0.0
+	else:  # the nose turns first, the car follows as fast as the tyres can pull it round: past their grip it slides
+		var going := Vector2(-sin(h0), -cos(h0)) * car_v + Vector2(cos(h0), -sin(h0)) * car_side
+		car_v = going.dot(fwd); car_side = move_toward(going.dot(Vector2(cos(car_h), -sin(car_h))), 0.0, grip(hand) * dt)
 	var cur := Vector2(car.global_position.x, car.global_position.z)
-	var nxt := cur + fwd * car_v * dt
+	var out := Vector2(cos(car_h), -sin(car_h)); var nxt := cur + (fwd * car_v + out * car_side) * dt
+	if absf(car_side) > 0.5 and city.blocked(nxt + out * signf(car_side) * 1.2):  # its flank meets a wall
+		if absf(car_side) > 5.0: D.hit(car, car.global_position + Vector3(out.x, 0.7, out.y) * signf(car_side), -Vector3(out.x, 0, out.y) * signf(car_side), absf(car_side)); D.crunch(car.global_position, absf(car_side))
+		car_side *= -0.25; nxt = cur + fwd * car_v * dt
 	var sp := absf(car_v); var dir3 := Vector3(fwd.x, 0, fwd.y) * signf(car_v)
 	var bumper := car.global_position + dir3 * 2.2 + Vector3(0, 0.75, 0)
 	var post := INF if boat else _post(nxt, fwd * signf(car_v))
@@ -1233,7 +1242,9 @@ func _drive(dt: float) -> void:
 		if absf(car_v) > 2.0: crime(0)
 	elif city.open_water(nxt + fwd * signf(car_v) * 2.3) and not city.open_water(cur):  # the shore stops a car too; one already out there can still drive back
 		car_v = -car_v * 0.25; nxt = cur
+	if nxt == cur: car_side = 0.0
 	car.global_position = Vector3(nxt.x, 0.0, nxt.y); car.rotation.y = car_h
+	if not boat: tyres.tick(car, car_v, car_side, st * turn_rate(car_v), hand or (thr != 0.0 and signf(thr) != signf(car_v) and absf(car_v) > 9.0), maxf(main.rain, main.snow), dt)
 	for p in peds:  # run them over
 		if not p.dead and absf(car_v) > 4.0 and p.node.global_position.distance_to(car.global_position) < 2.2:
 			var cf := Vector3(-sin(car_h), 0.0, -cos(car_h)) * signf(car_v)
@@ -1261,7 +1272,7 @@ func _car_audio(dt: float, thr: float, st: float) -> void:
 	if car and car.get_meta("kind", "") == "lightning":  # electric: no gears, just a faint whine that climbs with speed
 		engine.pitch_scale = 1.5 + spd * 0.03; engine.volume_db = lerpf(-46.0, -26.0, clampf(spd / 20.0, 0.0, 1.0))
 	var braking := thr != 0.0 and signf(thr) != signf(car_v) and spd > 9.0
-	var slip := clampf(absf(st) * (spd - 11.0) / 12.0, 0.0, 1.0) + (0.6 if braking else 0.0)
+	var slip := clampf(absf(st) * (spd - 11.0) / 12.0, 0.0, 1.0) + (0.6 if braking else 0.0) + absf(car_side) / 5.0
 	_layer(squeal_snd, clampf(slip, 0.0, 1.0) * 0.55, 0.9 + slip * 0.15, dt)
 	_layer(wind_snd, clampf((spd - 8.0) / 22.0, 0.0, 1.0) * 0.45, 0.8 + spd / 60.0, dt)
 
@@ -1275,6 +1286,15 @@ func _car_audio_off() -> void:
 	engine.stop()
 	for p in [squeal_snd, wind_snd]:
 		if p: p.stop(); p.volume_db = -80.0
+
+## How hard the tyres can pull the car sideways, m/s2. Dry, it is just over what the steering asks for, so it corners as if on
+## rails; the handbrake, rain and snow let it go. Autopilots keep dry grip: they drive a line, they don't catch slides.
+var car_side := 0.0
+var tyres: Node3D
+func grip(hand: bool) -> float:
+	if hand: return 6.5
+	if auto.has("steer"): return 20.0
+	return 20.0 - 7.0 * main.rain - 12.0 * main.snow
 
 ## The weight of a crash: the other car slides and spins off the corner you hit, and yours slows and gets turned by as much.
 var car_kick := 0.0
