@@ -156,6 +156,7 @@ func _parts(col: Color, size: float, amount: int, life: float) -> CPUParticles3D
 	var p := CPUParticles3D.new(); p.amount = amount; p.lifetime = life
 	var q := QuadMesh.new(); q.size = Vector2(size, size)
 	var mat := StandardMaterial3D.new(); mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	mat.billboard_keep_scale = true  # without it a puff not yet born (size 0) was drawn full size in black: a ball round every new cloud
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; mat.vertex_color_use_as_albedo = true; mat.albedo_texture = _soft(); q.material = mat; p.mesh = q
 	var g := Gradient.new(); g.set_color(0, col); g.set_color(1, Color(col.r, col.g, col.b, 0.0)); p.color_ramp = g
 	p.scale_amount_min = 0.6; p.scale_amount_max = 1.4
