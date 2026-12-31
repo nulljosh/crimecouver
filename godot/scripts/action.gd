@@ -572,7 +572,10 @@ func _autopilot(dt: float) -> void:
 			want = 0.0
 			if near == Vector2.INF or rel.length() < me.distance_to(near): near = at
 	if past: want = minf(want, 5.0)
-	_held_t = _held_t + dt if absf(car_v) < 0.5 else 0.0
+	var stop: float = INF if past or wanted > 0 else traffic.red_on(r, i, me, car_v)  # nobody waits at a light with the police behind them
+	if stop < INF: want = minf(want, maxf(0.0, stop * 0.7))
+	var line: bool = stop < 3.0 or (near != Vector2.INF and traffic.cars.any(func(c): return c.get("queued", false) and near.distance_to(Vector2(c.node.global_position.x, c.node.global_position.z)) < 0.5))
+	_held_t = _held_t + dt if absf(car_v) < 0.5 and not line else 0.0   # waiting at a light, or in the queue for one, isn't being stuck
 	if _held_t > 2.5:   # it isn't going to move: a parked car, someone standing there, a pole
 		_held_t = 0.0; _round_t = 7.0; _block = near if near != Vector2.INF else me + fw * 3.0
 		_side = Vector2(along.y, -along.x)

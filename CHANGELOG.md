@@ -2,6 +2,12 @@
 
 All the releases, newest first. Every version is tagged on GitHub with builds attached.
 
+## 7.0.0
+
+- Your car slides. The handbrake kicks the back out, rain and snow cut your grip, and you leave tyre marks and smoke.
+- The body leans in a turn and dives when you brake.
+- Auto drive stops at red lights and waits its turn in the queue.
+
 ## 6.2.0
 
 - Real physics for hard crashes: hit a car at about 90 km/h or more and it leaves the ground, rolls, bounces off buildings and stops where it lands. On its wheels you can still drive it; on its roof it burns.

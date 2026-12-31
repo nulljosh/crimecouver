@@ -1582,7 +1582,9 @@ func _qa_signals(check: Callable) -> void:
 	for i in 900: T._step(c, 1.0 / 30.0)  # 30 s: long approaches run 150 m (the clock is held, so it stays red)
 	var gap: float = (1.0 - c.t) * g.get_point_position(c.a).distance_to(jp) if c.b == pick[1] else -1.0
 	check.call(c.b == pick[1] and gap > 7.0 and gap < 13.0 and c.v < 0.5, "traffic stops at a red light (%.1f m short of the junction, %d signal poles)" % [gap, props.signals])
+	var way := PackedVector2Array([jp - d * 45.0, jp]); var red: float = T.red_on(way, 0, jp - d * 40.0, 10.0)
 	A.clock = fposmod((1.0 if ax == 0 else 13.0) - off, 24.0) + 240.0  # green
+	check.call(red > 25.0 and red < 35.0 and T.red_on(way, 0, jp - d * 40.0, 10.0) == INF, "auto drive sees the same light (stop in %.0f m), and goes on green" % red)
 	for i in 300: T._step(c, 1.0 / 30.0)
 	check.call(not (c.a == pick[0] and c.b == pick[1]), "and drives on when it turns green")
 	A.clock = c0; T.clear()

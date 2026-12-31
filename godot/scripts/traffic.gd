@@ -195,6 +195,20 @@ func red_ahead(c: Dictionary) -> float:
 		return INF  # the first light ahead is green (or too late to stop): go
 	return INF
 
+## The same for auto drive, which follows a line of street points `r` instead of the graph; `i` is the point nearest you.
+func red_on(r: PackedVector2Array, i: int, me: Vector2, v: float) -> float:
+	var map: Control = action.main.map; var at := me; var dist := 0.0
+	for k in range(i, r.size()):
+		if k == i and k + 1 < r.size() and (r[k] - me).dot(r[k + 1] - r[k]) <= 0.0: continue  # that one is behind you
+		var d := (r[k] - at).normalized(); dist += at.distance_to(r[k]); at = r[k]
+		if dist > 60.0: return INF
+		for id in map.points_near(r[k], 0.5):
+			var ref = sig_ref(id)
+			if ref == null: continue
+			var st := sig_state(sig_off(r[k]), 0 if absf(d.dot(ref)) > 0.707 else 1, action.clock)
+			return dist - 9.0 if dist > 8.0 and (st == 2 or (st == 1 and dist - 9.0 > v * v / 12.0)) else INF
+	return INF
+
 func _step(c: Dictionary, dt: float) -> void:
 	var g := _g(); var pa := _pos(c.a); var pb := _pos(c.b); var L := maxf(0.1, pa.distance_to(pb)); var d := (pb - pa) / L
 	var p := rail(c)
