@@ -1395,6 +1395,8 @@ func _qa_runner(check: Callable) -> void:
 	var hb := StaticBody3D.new(); hs.add_child(hb); hs._hang_door(hb)
 	check.call(hs.at_door() and hs.talk() and hs.door_open and not hs.at_door(), "a front door: shut until you press E, then open")
 	hs.queue_free()
+	var pf: CPUParticles3D = action.D._parts(Color.WHITE, 1.0, 1, 1.0)
+	check.call(pf.mesh.material.billboard_keep_scale, "an unborn smoke puff is invisible, not a black ball"); pf.free()
 	var in0: Node3D = A.car; A.car = null; var ride: Node3D = texts().park()
 	check.call(ride != null and ride.get_meta("kind", "") == HEROES[who].get("ride", ride.get_meta("kind", "")) and ride.get_meta("mine", "") == who and Vector2(ride.global_position.x, ride.global_position.z).distance_to(A.here()) < 40.0, "texting a buddy leaves your own car nearby and marks it on the map")
 	if ride: A.cars.erase(ride); ride.queue_free()
