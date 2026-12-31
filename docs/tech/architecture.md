@@ -26,6 +26,7 @@ Three versions of one game, sharing the same rules and map data.
 | Pants import | `unreal/pants_install.py` | Imports carved pants with Interchange FBX onto the polo skeleton. |
 | Hoodie | `unreal/polo.py -- hoodie`, `unreal/hoodie_install.py` | Grey hoodie cut and skinned like the polo, with the Gastown Polo bear logo (`unreal/logo_png.mjs`) on the chest. Starts hidden, so the polo stays on. Not yet run in Blender or Unreal. |
 | Crewneck | `unreal/polo.py -- crewneck`, `unreal/crewneck_install.py` | Black crewneck over a white collar, cut and skinned like the polo. Made with `CREWNECK=1 sh unreal/avatar.sh`. Starts hidden, so the polo stays on. Not yet run in Blender or Unreal. |
+| Freckles | `unreal/freckles.py`, `unreal/face_freckles.py` | The first draws the body's freckles, and every avatar rebuild lays them over the skin. The second turns on MetaHuman's own freckles for the face, with `FRECKLES=1 sh unreal/avatar.sh`. The face script has not been run in Unreal yet. |
 | Mission dialogue | `unreal/employees.dsl` | DSL draft for mission one characters and dialogue with Apple Store employees. |
 | Mission one | `unreal/mission1.dsl` | Mission one script: rob Apple Store, two chasing employees, gun tutorial. |
 

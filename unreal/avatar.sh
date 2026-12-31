@@ -1,8 +1,8 @@
 #!/bin/sh
 # Rebuild Joshua end to end: fresh editor, MetaHuman body build, export body and face, reshape the body male and cut
 # polo, jeans and hair in Blender, reimport all four, apply the scene, take the photo.  sh unreal/avatar.sh out.jpg
-# HOODIE=1 also makes the grey hoodie, CREWNECK=1 the black crewneck over a white collar. Neither has been run yet, so
-# they are off by default and can't stop a normal rebuild.
+# HOODIE=1 also makes the grey hoodie, CREWNECK=1 the black crewneck over a white collar, FRECKLES=1 puts freckles on the
+# face. None of them has been run yet, so they are off by default and can't stop a normal rebuild.
 # The body build peaks near 15 GB, so it always starts from a freshly launched editor.
 set -e
 HERE=$(cd "$(dirname "$0")" && pwd); OUT=${1:-/tmp/vv_avatar.jpg}; B=/Applications/Blender.app/Contents/MacOS/Blender
@@ -14,6 +14,7 @@ pkill -x UnrealEditor || true; sleep 15; pkill -9 -x UnrealEditor 2>/dev/null ||
 sh "$HERE/open.sh"
 end=$(( $(date +%s) + 1500 )); until curl -s -o /dev/null -m 2 http://127.0.0.1:18000/mcp; do [ $(date +%s) -gt $end ] && { echo "editor never came up"; exit 1; }; sleep 10; done
 sleep 30
+if [ -n "${FRECKLES:-}" ]; then q "$(cat "$HERE/face_freckles.py")" 400; fi   # before the build, which bakes them in
 echo "2/7 body build"; q "$(cat "$HERE/body_build.py")" 900
 echo "3/7 export body and face"
 q 'for src, dst in (("/Game/Unpacked/Joshua/Joshua/Body/SKM_Joshua_BodyMesh", "joshua_body_v3.fbx"), ("/Game/Unpacked/Joshua/Joshua/Face/SKM_Joshua_FaceMesh", "joshua_face_v2.fbx")):
