@@ -12,6 +12,7 @@ static var _shapes := {}   # per kind of car: [roof over the driver, the door's 
 
 ## A copy of a person to sit in a car: no clips, no gun. Hats and hair come along.
 static func figure(src: Node3D) -> Node3D:
+	for n in src.find_children("@*", "", true, false): n.name = String(n.name).replace("@", "_")   # duplicate() loses a node Godot named itself: hats went missing
 	var f: Node3D = src.duplicate()
 	for n in f.find_children("*", "AnimationPlayer", true, false) + f.find_children("*", "SkeletonModifier3D", true, false):
 		n.get_parent().remove_child(n); n.free()
@@ -56,10 +57,22 @@ static func geom(car: Node3D, action: Node) -> Dictionary:
 	if not _shapes.has(kind):  # the box's top is a taxi sign or a roof rail, and its side is a mirror: feel for the real body
 		var up := _hit(car, m, Vector3(seat.x, b.end.y + 1.0, seat.z), Vector3.DOWN)
 		var in_ := _hit(car, m, Vector3(b.position.x - 1.0, clampf(b.position.y + b.size.y * 0.55, 0.8, 1.1), front + 0.84), Vector3.RIGHT)
-		_shapes[kind] = [b.end.y + 1.0 - up if up < INF else b.end.y, b.position.x - 1.0 + in_ if in_ < INF else b.position.x + 0.12]
-	var g := {"box": b, "wheel": w, "seat": seat, "roof": _shapes[kind][0], "xe": _shapes[kind][1], "front": front}
+		_shapes[kind] = [b.end.y + 1.0 - up if up < INF else b.end.y, b.position.x - 1.0 + in_ if in_ < INF else b.position.x + 0.12, _sill(car, m, seat.z - 0.5, b.position.y)]
+	var g := {"box": b, "wheel": w, "seat": seat, "roof": _shapes[kind][0], "xe": _shapes[kind][1], "sill": _shapes[kind][2], "front": front}
 	car.set_meta("geom", g)
 	return g
+
+## The bottom edge of the body beside the pedals: his shoes stay above it.
+static func _sill(car: Node3D, m: Node3D, z: float, least: float) -> float:
+	var low := INF
+	for mi: MeshInstance3D in (m.find_children("*", "MeshInstance3D", true, false) if m != null else []):
+		if _under_wheels(mi, m): continue
+		var t: Transform3D = mi.transform; var p: Node = mi.get_parent()
+		while p != car: t = (p as Node3D).transform * t; p = p.get_parent()
+		for s in mi.mesh.get_surface_count():
+			for v: Vector3 in t * (mi.mesh.surface_get_arrays(s)[Mesh.ARRAY_VERTEX] as PackedVector3Array):
+				if absf(v.z - z) < 0.6: low = minf(low, v.y)
+	return low if low < 0.6 else least
 
 ## How far a ray from `from` travels before it meets the body (car space), or INF.
 static func _hit(car: Node3D, m: Node3D, from: Vector3, dir: Vector3) -> float:
@@ -104,7 +117,7 @@ static func plan(car: Node3D, f: Node3D, action: Node) -> Dictionary:
 	var torso: float = (bone.call("head_end") as Vector3).y - H
 	var S: Vector3 = g.seat; S.y = maxf(minf(S.y, float(g.roof) - torso - 0.06), b.position.y + 0.3)
 	var low := clampf(float(g.roof) - torso * 0.78 - 0.07, S.y, H)  # the highest his hips can pass under the roof edge
-	var fl := maxf(S.y - 0.4, b.position.y + 0.24); var xe: float = g.xe; var fr: float = g.front; var W: Vector3 = g.wheel
+	var fl := maxf(maxf(S.y - 0.4, b.position.y + 0.24), float(g.sill) + ankle + 0.04); var xe: float = g.xe; var fr: float = g.front; var W: Vector3 = g.wheel
 	var A := Vector3(xe - 0.42, H, fr + 1.38); var B := Vector3(xe - 0.36, H - 0.03, S.z + 0.12)
 	var by := func(at: Vector3, yaw: float, v: Vector3) -> Vector3: return at + Basis(Vector3.UP, yaw) * v  # v: x his left, z ahead of him
 	var foot := func(at: Vector3, yaw: float, x: float) -> Vector3: var p: Vector3 = by.call(at, yaw, Vector3(x, 0, 0.02)); p.y = ankle; return p

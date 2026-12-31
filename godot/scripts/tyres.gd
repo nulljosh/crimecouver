@@ -2,6 +2,7 @@ extends Node3D
 ## What the hero's car leaves behind and how its body moves: tyre marks and smoke while it slides, lean in a turn, a dive
 ## on the brakes. Owned by action.gd, which works out the slide itself in _drive.
 
+const LIE := 0.095       # on top of the road, which is drawn at city.Y_ROAD (0.08) and up
 const KEEP := 600          # marks on the road at once, the oldest reused
 var marks := MultiMesh.new()
 var made := 0              # marks laid so far (QA)
@@ -31,7 +32,7 @@ func tick(car: Node3D, v: float, side: float, turn: float, locked: bool, wet: fl
 		var way := at - _last; var mid := (at + _last) * 0.5; var across := Vector2(car.global_basis.x.x, car.global_basis.x.z) * 0.78
 		for s in [-1.0, 1.0]:
 			var p: Vector2 = mid + across * s
-			marks.set_instance_transform(made % KEEP, Transform3D(Basis(Vector3.UP, atan2(-way.x, -way.y)).scaled_local(Vector3(1, 1, way.length() * 1.08)), Vector3(p.x, 0.035, p.y)))
+			marks.set_instance_transform(made % KEEP, Transform3D(Basis(Vector3.UP, atan2(-way.x, -way.y)).scaled_local(Vector3(1, 1, way.length() * 1.08)), Vector3(p.x, LIE, p.y)))
 			made += 1
 		marks.visible_instance_count = mini(made, KEEP); _last = at
 	# the body leans out of the turn and dives on the brakes; a few degrees, on the springs

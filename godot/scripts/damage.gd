@@ -163,14 +163,16 @@ func _parts(col: Color, size: float, amount: int, life: float) -> CPUParticles3D
 	p.scale_amount_min = 0.6; p.scale_amount_max = 1.4
 	return p
 
-var _puff: GradientTexture2D
-## A round, soft-edged dot, so smoke and fire read as puffs and not as squares.
-func _soft() -> GradientTexture2D:
+var _puff: ImageTexture
+## A soft-edged puff, ragged like smoke: a plain round dot made every cloud a pile of balls.
+func _soft() -> ImageTexture:
 	if _puff: return _puff
-	var g := Gradient.new(); g.set_color(0, Color(1, 1, 1, 1)); g.set_color(1, Color(1, 1, 1, 0)); g.add_point(0.45, Color(1, 1, 1, 0.75))
-	_puff = GradientTexture2D.new(); _puff.gradient = g; _puff.fill = GradientTexture2D.FILL_RADIAL
-	_puff.fill_from = Vector2(0.5, 0.5); _puff.fill_to = Vector2(1.0, 0.5); _puff.width = 64; _puff.height = 64
-	return _puff
+	var n := FastNoiseLite.new(); n.seed = 7; n.frequency = 0.03; n.fractal_octaves = 4
+	var im := Image.create(96, 96, true, Image.FORMAT_RGBA8)
+	for y in 96: for x in 96:
+		var r := Vector2(x - 47.5, y - 47.5).length() / 47.5; var k := n.get_noise_2d(x, y) * 0.5 + 0.5
+		im.set_pixel(x, y, Color(0.72 + 0.28 * k, 0.72 + 0.28 * k, 0.72 + 0.28 * k, smoothstep(1.0, 0.35, r + (0.5 - k) * 0.9) * smoothstep(1.0, 0.8, r)))
+	im.generate_mipmaps(); _puff = ImageTexture.create_from_image(im); return _puff
 
 ## A one-shot burst: sparks, glass, dust, blood, debris.
 func burst(at: Vector3, col: Color, n: int, speed: float, life: float, size: float, fall := 9.8) -> void:
@@ -178,6 +180,18 @@ func burst(at: Vector3, col: Color, n: int, speed: float, life: float, size: flo
 	p.direction = Vector3.UP; p.spread = 180.0; p.gravity = Vector3(0, -fall, 0); p.initial_velocity_min = speed * 0.35; p.initial_velocity_max = speed
 	add_child(p); p.global_position = at; p.emitting = true
 	get_tree().create_timer(life + 0.3).timeout.connect(p.queue_free)
+
+## The fireball: wider than the car from its first frame (a small one was born inside the bodywork and never seen), white
+## hot, then orange, then the black smoke it leaves as it rolls upward.
+func _ball(at: Vector3) -> void:
+	var p := _parts(Color.WHITE, 3.0, 34, 1.5); p.one_shot = true; p.explosiveness = 0.92
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE; p.emission_sphere_radius = 1.3; p.direction = Vector3.UP; p.spread = 110.0; p.gravity = Vector3(0, 3.0, 0)
+	p.initial_velocity_min = 2.0; p.initial_velocity_max = 6.5; p.damping_min = 3.0; p.damping_max = 5.0; p.angle_min = 0.0; p.angle_max = 360.0
+	var g := Gradient.new(); g.set_color(0, Color(3.0, 1.9, 0.8, 0.95)); g.set_color(1, Color(0.05, 0.05, 0.05, 0.0))
+	g.add_point(0.09, Color(2.2, 0.75, 0.12, 0.95)); g.add_point(0.32, Color(1.0, 0.22, 0.03, 0.85)); g.add_point(0.52, Color(0.1, 0.08, 0.07, 0.6)); p.color_ramp = g
+	var c := Curve.new(); c.add_point(Vector2(0.0, 0.8)); c.add_point(Vector2(0.3, 1.0)); c.add_point(Vector2(1.0, 1.0)); p.scale_amount_curve = c
+	add_child(p); p.global_position = at; p.emitting = true
+	get_tree().create_timer(2.0).timeout.connect(p.queue_free)
 
 ## Two cars meet: crunch, sparks and glass where they touch, and a jolt for the camera.
 func crunch(at: Vector3, speed: float) -> void:
@@ -299,11 +313,12 @@ func explode(n: Node3D) -> void:
 		n.remove_meta(k)
 	var at := n.global_position + Vector3(0, 1.0, 0)
 	boom_snd.global_position = at; boom_snd.play()
-	burst(at, Color(1.0, 0.6, 0.15), 40, 9.0, 0.7, 0.9, 2.0)
-	burst(at, Color(1.0, 0.9, 0.5), 20, 13.0, 0.35, 0.35, 0.0)
+	_ball(at)
+	burst(at, Color(3.0, 2.0, 0.8), 40, 17.0, 0.9, 0.14)
+	var f := _fire(n); f.position = Vector3(0, 0.9, 0); f.scale = Vector3.ONE * 1.6; get_tree().create_timer(14.0).timeout.connect(f.queue_free)   # the wreck burns a while
 	burst(at, Color(0.12, 0.12, 0.12, 0.8), 16, 6.0, 1.6, 0.25)
 	var cloud := _smoke(n, Color(0.2, 0.2, 0.21, 0.5), 2.4); cloud.amount = 24; n.set_meta("smoke", cloud)
-	var l := OmniLight3D.new(); l.light_color = Color(1.0, 0.6, 0.25); l.omni_range = 28.0; l.light_energy = 14.0; add_child(l); l.global_position = at
+	var l := OmniLight3D.new(); l.light_color = Color(1.0, 0.6, 0.25); l.omni_range = 34.0; l.light_energy = 30.0; add_child(l); l.global_position = at
 	var tw := create_tween(); tw.tween_property(l, "light_energy", 0.0, 0.9); tw.tween_callback(l.queue_free)
 	_scuff(n, 1.6)
 	_shake(at, 1.0)
@@ -338,6 +353,41 @@ func tick(dt: float) -> void:
 				if cp.distance_to(nxt) > 3.4 or (cp - nxt).dot(l.v) <= 0.0: continue
 				var k := collide(n, l.v, c, Vector2.ZERO, (cp + nxt) * 0.5); crunch(Vector3((cp.x + nxt.x) * 0.5, 0.8, (cp.y + nxt.y) * 0.5), l.v.length()); hit(c, c.global_position + Vector3(0, 0.8, 0), Vector3(l.v.x, 0, l.v.y).normalized(), l.v.length()); l.v = k.v; l.spin += k.spin; chained += 1; break
 		if l.v.length() < 0.05 and absf(l.spin) < 0.05 and not l.has("rock"): loose.erase(l)
+	_separate()
+
+## The one rule for every car: no two share the same space, however they got there (knocked, parked, spawned, driven).
+## Yours pushes the rest aside. Traffic runs on rails, so against that anything else gives way.
+func _separate() -> void:
+	var h: Vector3 = action.hero().global_position; var free := []; var fixed := []
+	var near := func(n) -> bool: return is_instance_valid(n) and n.get_meta("kind", "") != "boat" and n.global_position.distance_to(h) < 90.0 and n.global_basis.y.y > 0.8 and not flying.any(func(f: Dictionary) -> bool: return f.node == n)
+	for n in action.cars + action.cops.map(func(c: Dictionary): return c.node): if near.call(n): free.append(n)
+	for c in action.traffic.cars: if near.call(c.node): fixed.append(c.node)
+	for i in free.size():
+		var a: Node3D = free[i]
+		for j in range(i + 1, free.size()):
+			var m := apart(a, free[j])
+			if m == Vector2.ZERO: continue
+			var mine: bool = a == action.car   # yours stays put, the other one gives way
+			if not _nudge(free[j] if mine else a, -m if mine else m): _nudge(a if mine else free[j], m if mine else -m)
+		for b: Node3D in fixed:
+			var m := apart(a, b)
+			if m != Vector2.ZERO: _nudge(a, m)
+
+func _nudge(n: Node3D, m: Vector2) -> bool:
+	var to := Vector2(n.global_position.x, n.global_position.z) + m
+	if action.city.blocked(to) and not action.city.blocked(to - m): return false   # never into a wall, always out of one
+	n.global_position = Vector3(to.x, n.global_position.y, to.y); return true
+
+## The shortest move that takes a's box off b's: zero when they're clear of each other.
+func apart(a: Node3D, b: Node3D) -> Vector2:
+	var d := Vector2(a.global_position.x - b.global_position.x, a.global_position.z - b.global_position.z); var ha := half(a); var hb := half(b)
+	if d.length() > Vector2(ha.x, ha.z).length() + Vector2(hb.x, hb.z).length() or absf(a.global_position.y - b.global_position.y) > 2.0: return Vector2.ZERO
+	var fa := Vector2(-sin(a.rotation.y), -cos(a.rotation.y)); var fb := Vector2(-sin(b.rotation.y), -cos(b.rotation.y)); var least := INF; var out := Vector2.ZERO
+	for x: Vector2 in [fa, fa.orthogonal(), fb, fb.orthogonal()]:
+		var gap := ha.z * absf(x.dot(fa)) + ha.x * absf(x.dot(fa.orthogonal())) + hb.z * absf(x.dot(fb)) + hb.x * absf(x.dot(fb.orthogonal())) - absf(d.dot(x))
+		if gap <= 0.0: return Vector2.ZERO
+		if gap < least: least = gap; out = x * (gap + 0.01) * (1.0 if d.dot(x) >= 0.0 else -1.0)
+	return out
 
 func clear() -> void:
 	loose.clear(); burning.clear()

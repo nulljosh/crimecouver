@@ -396,6 +396,7 @@ func _draw() -> void:
 
 ## The big map's side card: the job you're on (title, what it's about, the step you're at, the pay and how far by
 ## road to the marker), or the next job for this hero when you're between missions, and the key to the colours.
+var card_end := 0.0
 func _mission_card() -> void:
 	var A = main.action; var ui = main.ui; var w := 360.0; var x := size.x - w - 32.0; var y := 112.0
 	var lines := []  # [text, size, colour, font]
@@ -417,17 +418,11 @@ func _mission_card() -> void:
 		if nxt != "": lines.append(["Next: %s" % String(A.MISSIONS[nxt].get("title", nxt)), 16, Color("#ffd23f"), ui.body])
 		else: lines.append(["Free roam. Set a waypoint and drive.", 15, Color(1, 1, 1, 0.75), ui.body])
 	lines.append(["", 8, Color.WHITE, ui.body])
-	var todo: String = A.objective()  # the job's steps live here, not across the street view
-	if todo != "": lines.append(["▸ " + (main.pad.prompt(todo) if main.pad else todo), 17, Color.WHITE, ui.body])
 	var queue: Array = A.MISSIONS.keys().filter(func(k): return A.MISSIONS[k].get("hero", "") == main.who and not k in A.done and k != A.mission.get("id", "")).slice(0, 3)
 	for k in queue: lines.append(["○  " + String(A.MISSIONS[k].get("title", k)).capitalize(), 14, Color(1, 1, 1, 0.7), ui.body])
 	lines.append(["", 8, Color.WHITE, ui.body])
 	lines.append([A.story_line(), 13, Color(1, 1, 1, 0.6), ui.body])
-	lines.append(["", 8, Color.WHITE, ui.body])
-	for k in [["#ffd23f", "Job marker"], ["#ff4fd8", "Your route"], ["#ff3b30", "Targets and cops"], ["#ffffff", "You"]] + ([["#3fd9d0", "Other players"]] if main.settings.online else []):
-		lines.append(["●  " + k[1], 14, Color(k[0]), ui.body])
-	var key_h := PIN_NAMES.size() * 26.0 + 10.0
-	var h := 24.0 + key_h
+	var h := 24.0
 	for l in lines: h += _wrap_h(l[3], l[0], l[1], w - 36.0) + 6.0
 	draw_rect(Rect2(x, y, w, h), Color(0.04, 0.045, 0.06, 0.86)); draw_rect(Rect2(x, y, 4, h), Color("#ff3b30"))
 	var cy := y + 14.0
@@ -435,9 +430,16 @@ func _mission_card() -> void:
 		var f: Font = l[3]; var fs: int = l[1]
 		draw_multiline_string(f, Vector2(x + 20.0, cy + f.get_ascent(fs)), l[0], HORIZONTAL_ALIGNMENT_LEFT, w - 36.0, fs, -1, l[2])
 		cy += _wrap_h(f, l[0], fs, w - 36.0) + 6.0
-	for i in PIN_NAMES.size():
-		var at := Vector2(x + 31.0, cy + 14.0 + 26.0 * i); _icon(at, Color("#e8e4dc"), PIN_NAMES[i][0])
-		draw_string(ui.body, at + Vector2(22, 5), PIN_NAMES[i][1], HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(1, 1, 1, 0.85))
+	card_end = y + h
+	# what the dots and pins mean, bottom left
+	var dots := [["#ffd23f", "Job marker"], ["#ff4fd8", "Your route"], ["#ff3b30", "Targets and cops"], ["#ffffff", "You"]] + ([["#3fd9d0", "Other players"]] if main.settings.online else [])
+	var row := 26.0; var kh := (dots.size() + PIN_NAMES.size()) * row + 16.0; var ky := size.y - kh - 56.0
+	draw_rect(Rect2(32, ky, 236, kh), Color(0.04, 0.045, 0.06, 0.86))
+	for i in dots.size() + PIN_NAMES.size():
+		var at := Vector2(56.0, ky + 21.0 + row * i); var pin: Array = PIN_NAMES[i - dots.size()] if i >= dots.size() else dots[i]
+		if i < dots.size(): draw_circle(at, 6.0, Color(pin[0]), true, -1.0, true)
+		else: _icon(at, Color("#e8e4dc"), pin[0])
+		draw_string(ui.body, at + Vector2(22, 5), pin[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(1, 1, 1, 0.85))
 
 func _wrap_h(f: Font, text: String, fs: int, width: float) -> float:
 	if text == "": return float(fs)

@@ -2,6 +2,25 @@
 
 All the releases, newest first. Every version is tagged on GitHub with builds attached.
 
+## 7.0.1
+- The generated music is gone. Every radio station, the jobs, the title screen and the police chase now play real songs, on recorded instruments. The chase song comes in on its chorus the second you get a star.
+- The opening film is new, and sharp: filmed again at four times the detail and cut to the song, with explosions, a gunfight, a fist fight and a police roadblock.
+- Explosions have a real fireball now, wider than the car, that rolls up into black smoke, and the wreck keeps burning. The old one was so small the car hid it.
+- Bullets are quick streaks of light, not yellow rods.
+- Police officers are always police officers. Some used to step out as a builder in a hi-vis vest.
+- Two cars never share the same space, whether they're parked, knocked, driven or police.
+- Joshua's Golf has gloss paint, so you can see its shape after dark.
+- A driver you drag out who wants the car back now really comes for you, and one who runs calls the police once they're up, not lying on the road.
+- Tyre marks show on the road.
+- A car sliding sideways hits people, trees and poles like one going forwards, and people jump clear of it.
+- If you had already unlocked Ben, Dad or Sarah in an older version, you keep them.
+- The first lessons keep up if you walk straight to Mom or drive out of town between jobs.
+- People reading their phones look up when there's shooting, and no phone stays hanging in the air when they fall.
+- On a controller or a phone the struggle at the car door names the button you have.
+- The big map's key has its own panel, so it fits on the screen.
+- Shoes no longer stick out under the car you're driving.
+- About 85 more real shops on the map got joke names, so Supercuts is Superficial Cuts.
+
 ## 7.0.0
 
 - A new game opens on a short film about who everyone is. Any key skips it.

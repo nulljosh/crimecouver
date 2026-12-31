@@ -406,9 +406,13 @@ func new_game() -> void:
 	for h in HEROES:  # someone in another town keeps their own address for when it loads
 		spots[h] = preload("res://scripts/player.gd").curb(city, city.open_spot(HEROES[h].at if area == "downtown" else Vector2.ZERO)) if hero_areas[h] == area or qa != "" else HEROES[h].at
 	if web: web.new_game()
-	who = "Joshua"; played = 0.0; clock = 13.0; rain = 0.0; rain_to = 0.0; _wx_t = 3.0; cash = 0; armour = 0.0; garage = {}; outfits = {}; hair = {}; health = 100.0; action.done = []; carry_guns = {}; carry_weapon = "pistol"; _start()
+	who = "Joshua"; played = 0.0; clock = 13.0; rain = 0.0; rain_to = 0.0; _wx_t = 3.0; cash = 0; armour = 0.0; garage = {}; outfits = {}; hair = {}; health = 100.0; action.done = []; crew = []; carry_guns = {}; carry_weapon = "pistol"; _start()
 	if Engine.has_meta("vv_newslot"): Engine.remove_meta("vv_newslot")
 	if Engine.has_meta("vv_tutorial"): Engine.remove_meta("vv_tutorial"); tutorial_start()
+
+## Up to 6.2 a hero joined after 3, 6 and 9 jobs: nobody loses one by updating.
+static func legacy_crew(s: Dictionary) -> Array:
+	return s.crew if s.has("crew") else ["Ben", "Brian", "Sarah"].slice(0, s.get("done", []).size() / 3)
 
 func continue_game() -> void:
 	var s := read_save(SAVE)
@@ -418,10 +422,14 @@ func continue_game() -> void:
 	clock = float(s.get("clock", 13.0)); rain_to = float(s.get("rain", 0.0)); rain = rain_to; _wx_t = 3.0; armour = float(s.get("armour", 0.0)); garage = s.get("garage", {}); outfits = s.get("outfits", {}); hair = s.get("hair", {})
 	who = s.get("who", "Joshua"); played = s.get("played", 0.0); cash = int(s.get("cash", 0)); action.done = s.get("done", ["dads_drive"] if cash >= 500 else []).map(func(d): return "genius_bar" if d == "seed_round" else d)  # no "done" before 2.5.0; Seed Round became Genius Bar in 2.9.0
 	for h in s.get("spots", {}): spots[h] = Vector2(s.spots[h][0], s.spots[h][1])
+	crew = legacy_crew(s)
 	hero_areas.clear(); for h in HEROES: hero_areas[h] = saved_town(s, h)
 	if hero_areas.get(who, area) != area or (web and web.far(spots.get(who, Vector2.ZERO))): _reload_to({"area": hero_areas.get(who, area), "resume": true}, false); return
 	if web: web.fresh = false; await web.ready_for(who, false)
 	_start()
+	lessons()
+
+func lessons() -> void:
 	if qa == "" and not settings.get("taught", false) and action.done.size() < HOME_JOBS: tutorial_start()
 
 func _start() -> void:
@@ -503,7 +511,8 @@ const DEAR := {"brookswood": 1.0, "downtown": 5.0, "ambleside": 5.0, "lonsdale":
 func dear(price: int, town := "") -> int: return price if qa != "" and town == "" else int(round(price * float(DEAR.get(area if town == "" else town, 1.5))))  # (the checks count in Brookswood prices)
 const HOME_JOBS := 3
 const UNLOCK := {"Joshua": 0, "Ben": 5, "Brian": 8, "Sarah": 11}  # jobs passed before each one joins (Mom later)
-func joined(h: String) -> bool: return h == who or (action != null and (action.done.size() >= int(UNLOCK.get(h, 0)) or action.done.any(func(id): return action.MISSIONS.get(id, {}).get("hero", "") == h)))  # (an older save keeps who it had)
+var crew := []   # who an older save already had, from when fewer jobs were enough
+func joined(h: String) -> bool: return h == who or h in crew or (action != null and (action.done.size() >= int(UNLOCK.get(h, 0)) or action.done.any(func(id): return action.MISSIONS.get(id, {}).get("hero", "") == h)))  # (an older save keeps who it had)
 func story_done() -> bool: return action.MISSIONS.keys().all(func(id): return id in action.done)
 func unlocked(h: String) -> bool: return qa != "" or joined(h)
 
@@ -639,7 +648,7 @@ static func drop_wrong(d: Dictionary, like: Dictionary) -> Dictionary:
 	return d
 
 const SAVE_LIKE := {"area": "", "who": "", "played": 0.0, "time": 0.0, "street": "", "spots": {}, "cash": 0, "done": [], "areas": {},
-	"guns": {}, "weapon": "", "clock": 0.0, "rain": 0.0, "armour": 0.0, "garage": {}, "outfits": {}, "hair": {}}
+	"guns": {}, "weapon": "", "clock": 0.0, "rain": 0.0, "armour": 0.0, "garage": {}, "outfits": {}, "hair": {}, "crew": []}
 
 ## A saved game, with anything that would stop the game taken out.
 static func read_save(path: String) -> Dictionary:
@@ -706,7 +715,7 @@ func save_game() -> bool:
 	spots[who] = Vector2(player.global_position.x, player.global_position.z)
 	if shops and shops.inside != "": spots[who] = shops.door  # a save made in a store puts him back at its door
 	var out := {"area": area, "who": who, "played": played, "time": Time.get_unix_time_from_system(), "street": city.street(spots[who]), "spots": {}, "cash": cash, "done": action.done, "areas": hero_areas,
-		"guns": action.owned, "weapon": action.weapon, "clock": clock, "rain": rain_to, "armour": armour, "garage": garage, "outfits": outfits, "hair": hair}
+		"guns": action.owned, "weapon": action.weapon, "clock": clock, "rain": rain_to, "armour": armour, "garage": garage, "outfits": outfits, "hair": hair, "crew": HEROES.keys().filter(joined)}
 	for h in spots: out.spots[h] = [spots[h].x, spots[h].y]
 	return write_file(SAVE, JSON.stringify(out))
 
@@ -853,13 +862,14 @@ func tutorial_done() -> void:
 
 func _tutorial(dt: float) -> void:
 	var jobs: int = action.done.size()
+	while not tut_on and [false, not action.mission.is_empty(), action.car != null, false, false, false, false, false][tut]: tut += 1  # they worked it out before the card came
 	if not tut_on:
 		if not [true, not action.contact.is_empty(), not action.mission.is_empty(), action.car != null, jobs >= 1, action.wanted > 0, action.step().get("type", "") == "kill", jobs >= HOME_JOBS][tut]: return
 		tut_on = true; tut_t = 0.0; ui.tutorial(tutorial_cards()[tut], tut, TUTORIAL.size())
 	tut_t += dt
 	var ok := false
 	match tut:
-		0: ok = player.global_position.distance_to(tut_from) > 6.0
+		0: ok = player.global_position.distance_to(tut_from) > 6.0 or not action.mission.is_empty()
 		1: ok = not action.mission.is_empty()
 		2: ok = action.car != null
 		3: ok = action.car != null and absf(action.car_v) > 8.0
@@ -1825,9 +1835,10 @@ func _qa_pad(check: Callable) -> void:
 	pad.button(JOY_BUTTON_LEFT_STICK); var sp1: bool = pad.sprint; pad.button(JOY_BUTTON_LEFT_STICK)
 	pad.button(JOY_BUTTON_DPAD_RIGHT); var held_right: bool = pad.partner and picking != "" and picking != who; picking = who; var up_ev := InputEventJoypadButton.new(); up_ev.button_index = JOY_BUTTON_DPAD_RIGHT; pad._input(up_ev)
 	check.call(sp1 and not pad.sprint and held_right and not pad.partner, "L3 toggles the sprint, and D-pad right opens the hero wheel only while it is held")
-	var was_done: Array = action.done; var was_who := who; who = "Joshua"; action.done = []; var early := joined("Ben") or joined("Brian")
+	var was_done: Array = action.done; var was_who := who; who = "Joshua"; action.done = []; var was_crew := crew; crew = []; var early := joined("Ben") or joined("Brian")
 	action.done = ["a", "b", "c", "d", "e"]; var later: bool = joined("Ben") and not joined("Brian")
-	action.done = action.MISSIONS.keys(); var whole: bool = story_done() and joined("Sarah"); action.done = was_done; who = was_who
+	action.done = ["a", "b", "c"]; crew = legacy_crew({"done": action.done}); check.call(joined("Ben") and not joined("Brian") and legacy_crew({"done": action.done, "crew": []}).is_empty(), "an older save keeps the heroes it had"); crew = []
+	action.done = action.MISSIONS.keys(); var whole: bool = story_done() and joined("Sarah"); action.done = was_done; who = was_who; crew = was_crew
 	check.call(not early and later and whole and dear(100, "downtown") == 500 and dear(100, "brookswood") == 100, "heroes join one by one as jobs get done, and downtown costs more than home")
 	var spots := 0; var bad := 0   # nobody is put down on the road, in a wall or on the strip between two halves of a street
 	for q: Vector2 in city.road_points_near(action.here(), 260.0):
@@ -2014,6 +2025,13 @@ func _qa_traffic(check: Callable) -> void:
 			tall = maxf(tall, put.call("Head").y)
 		var hands: float = maxf(put.call("LeftHand").distance_to(g.wheel), put.call("RightHand").distance_to(g.wheel))
 		check.call(low > -0.02 and tall < 2.3 and hands < 0.45, "climbing in: feet stay on top of the road, he ends with both hands by the wheel (lowest %.2f, hands %.2f m)" % [low, hands])
+		var out := []   # shoes hung out under the Golf (2026-12-31)
+		for kind in D.WHEEL:
+			var kc: Node3D = A.add_car(A.here(), Vector2.RIGHT, kind); var kf: Node3D = D.figure(player.model); D.sit(kc, kf, A); var ks: Skeleton3D = kf.get_meta("skel"); var sill: float = D.geom(kc, A).sill
+			for bn in ["LeftToeBase", "RightToeBase", "LeftFoot", "RightFoot"]:
+				if ks.find_bone(bn) >= 0 and (kf.transform * (kf.get_meta("to") as Transform3D) * ks.get_bone_global_pose(ks.find_bone(bn)).origin).y < sill + 0.02: out.append("%s %s" % [kind, bn])
+			A.cars.erase(kc); kc.free()
+		check.call(out.is_empty(), "nobody's shoes hang out under the car they drive (%s)" % str(out))
 		var path: Array = D.approach(d, A, d.to_global(Vector3(3.0, 0.0, 0.0)))
 		check.call(path.size() == 3 and path.all(func(q: Vector3): return absf(d.to_local(q).x) > 0.9 or d.to_local(q).z > 1.5), "from the far side he walks round the back of the car, not through it")
 		var mine: Array = D.bodywork(d)
@@ -2072,6 +2090,7 @@ func _qa_solid(check: Callable) -> void:
 	var l: Vector3 = walk_at.call(pc); var ex: float = D.half(pc).x
 	# He rests 0.5 to 0.65 m off the door depending on the street (curb, camber, angle): seen 0.52, 0.55 and 0.61 on 2026-12-10.
 	check.call(l.x < -ex - 0.25 and l.x > -ex - 0.75 and not inside.call(pc, h.global_position, 0.25), "walking into a parked car stops at its side (%.2f m from the door, not inside)" % (-l.x - ex))
+	if l.x < -ex - 0.75: print("stopped short at ", h.global_position, " car ", pc.global_position, " blocked ", h.get_slide_collision_count(), " ", h.get_slide_collision(0).get_collider() if h.get_slide_collision_count() > 0 else null)
 	A.cars.erase(pc); pc.free()
 	var tc: Dictionary = T.spawn(map.nearest(spot))
 	if tc.is_empty(): check.call(false, "a traffic car for the collision test"); return
@@ -2163,6 +2182,10 @@ func _qa_shore(check: Callable) -> void:
 	var laid: int = A.tyres.made; var held: float = slid.call(false); var let_go: float = slid.call(true); var marked: int = A.tyres.made - laid
 	A.auto.hand = false; A.auto.steer = 0.0; for i in 90: A._drive(1.0 / 60.0)
 	check.call(held < 0.5 and let_go > 3.0 and marked > 4 and absf(A.car_side) < 0.1, "a bend holds the road (%.1f m/s sideways), the handbrake lets the back out (%.1f), leaves %d tyre marks, and it grips again" % [held, let_go, marked])
+	check.call(A.tyres.LIE > city.Y_ROAD + 0.0005 * 8.0 + 0.004, "tyre marks lie on top of the road, not under it")
+	var side_on: Dictionary = A.add_ped(road + Vector2(1.8, 0.0), ""); c.global_position = Vector3(road.x, 0, road.y); A.car_h = 0.0; A.car_v = 0.5; A.car_side = 10.0; c.set_meta("wheel", 0.0); A.auto.throttle = 0.0
+	check.call(A._dodge(side_on, side_on.node, 0.01), "a car sliding at you sideways is still a car coming at you")
+	side_on.dodge_t = 0.0; side_on.node.global_position = Vector3(road.x + 1.8, 0, road.y); A.car_side = 10.0; A._drive(1.0 / 60.0); check.call(side_on.dead, "and it runs you over")
 	A.auto.erase("hand"); A.car_side = 0.0
 	A.auto.erase("throttle"); A.auto.erase("steer")
 	check.call(not swam and gone > 1.0 and gone < 20.0, "the shore stops a car: no driving on water (%.1f m, then the edge)" % gone)
@@ -2225,6 +2248,16 @@ func _qa_damage(check: Callable) -> void:
 	check.call(absf(square.v.y + square.b.v.y + 20.0) < 0.1 and absf(square.b.spin) < 0.01 and square.b.v.y < -10.0, "a square hit shares the speed (20 becomes %.1f and %.1f m/s) and spins nothing" % [-square.v.y, -square.b.v.y])
 	check.call(absf(corner.b.spin) > 0.5 and absf(heavy.b.v.y) < absf(square.b.v.y) - 1.0, "a hit on the corner spins the car (%.1f rad/s), and a van moves less than a sedan (%.1f against %.1f m/s)" % [corner.b.spin, -heavy.b.v.y, -square.b.v.y])
 	for m: Node3D in made: D.loose.clear(); m.queue_free()
+	var o0: Vector2 = A.here(); var pile := []   # four cars dropped on the same few metres: they end up side by side, not inside each other
+	for k in 4: var pc: Node3D = A.add_car(o0 + Vector2(k * 0.8, k * 1.1), Vector2.from_angle(k * 0.7), "sedan", 0.0); pile.append(pc)
+	var tight: int = 0; for k in 30: D.tick(1.0 / 60.0)
+	for i in 4: for j in range(i + 1, 4): if D.apart(pile[i], pile[j]).length() > 0.1: tight += 1
+	check.call(tight == 0, "no car sits inside another (%d pairs left touching%s)" % [tight, "" if tight == 0 else ", at %s, wall %s, %s" % [o0, city.blocked(o0), pile.map(func(q: Node3D) -> Vector3: return q.global_position)]])
+	for m: Node3D in pile: A.cars.erase(m); m.queue_free()
+	var same: bool = true
+	for k in 6: var pw: Dictionary = A.add_ped(o0 + Vector2(3 + k, 3), "cop"); same = same and String(pw.node.scene_file_path) == A.PEDS[A.who(1)]; A.peds.erase(pw); pw.node.queue_free()
+	check.call(same, "every police officer is built as an officer, never a random walker")
+	var kids0: int = D.get_child_count(); D._ball(Vector3(o0.x, 1.0, o0.y)); var ball: CPUParticles3D = D.get_child(kids0); check.call(ball.mesh.size.x * ball.scale_amount_min + ball.emission_sphere_radius * 2.0 > 4.3, "an explosion's fireball is bigger than the car it comes from")
 	var tcs: Array = A.traffic.cars.filter(func(t): return is_instance_valid(t.node))
 	var smooth_ok: bool = ProjectSettings.get_setting("physics/common/physics_interpolation", false) and player.is_physics_interpolated() and not player.cam_pivot.is_physics_interpolated() and a.is_physics_interpolated() and (tcs.is_empty() or tcs[0].node.is_physics_interpolated())
 	var was_driving: bool = player.driving; player.driving = true; player.drive_car = a; player.drive_v = 20.0; player.drive_st = 0.0; player.look_t = 2.0; player.cine_t = 0.0
@@ -2520,7 +2553,7 @@ func _qa_police(check: Callable) -> void:
 	check.call(A.shots_at_hero > s1, "mission targets shoot back (%d shots in 4 s)" % (A.shots_at_hero - s1))
 	A.peds.erase(th); th.node.queue_free()
 	A.wanted = 3; audio._score(10.0, "city"); var sc: Dictionary = audio.score
-	check.call(sc.size() == 5 and sc.chase_3.volume_db > -10.0 and sc.cruise.volume_db < -60.0 and sc.chase_1.playing, "3 stars: all three chase stems up, cruise music down")
+	check.call(sc.size() == 2 and sc.chase.playing and sc.chase.volume_db > -5.0 and sc.mission.volume_db < -60.0 and audio.radio.volume_db < -60.0, "3 stars: the chase song is up, and nothing plays over it")
 	A.wanted = 1; A.wanted_t = 0.0; A.cop_t = 0.0
 	for k in 44: A._police(0.5)
 	check.call(A.wanted == 0, "with nobody chasing, a star fades in 20 s")
@@ -2876,7 +2909,7 @@ func _carry(out: Dictionary, live := true) -> void:
 		hero_areas[who] = area
 	out["spots"] = {}; for h in spots: out.spots[h] = [spots[h].x, spots[h].y]
 	out["areas"] = hero_areas.duplicate()
-	out["clock"] = clock; out["rain"] = rain; out["rain_to"] = rain_to; out["wx_t"] = _wx_t; out["hour_set"] = has_meta("hour_set"); out["garage"] = garage; out["outfits"] = outfits; out["hair"] = hair
+	out["clock"] = clock; out["rain"] = rain; out["rain_to"] = rain_to; out["wx_t"] = _wx_t; out["hour_set"] = has_meta("hour_set"); out["garage"] = garage; out["outfits"] = outfits; out["hair"] = hair; out["crew"] = crew
 	if out.get("fresh", false): return  # a new game starts with nothing
 	if not live: out["guns"] = carry_guns.duplicate(); out["weapon"] = carry_weapon  # resuming a save: its guns (maybe none), never the title screen's
 	elif action: out["guns"] = action.owned.duplicate(); out["weapon"] = action.weapon
@@ -2903,7 +2936,7 @@ func _reload_to(out: Dictionary, live := true) -> void:
 func _from_handoff() -> void:
 	clock = float(handoff.get("clock", clock)); rain = float(handoff.get("rain", 0.0)); rain_to = float(handoff.get("rain_to", 0.0)); _wx_t = float(handoff.get("wx_t", 3.0))
 	if handoff.get("hour_set", false): set_meta("hour_set", true)
-	carry_guns = handoff.get("guns", {}); carry_weapon = handoff.get("weapon", "pistol"); gps_town = String(handoff.get("gps_town", ""))
+	crew = handoff.get("crew", []); carry_guns = handoff.get("guns", {}); carry_weapon = handoff.get("weapon", "pistol"); gps_town = String(handoff.get("gps_town", ""))
 	for k in handoff: if String(k).begins_with("x_"): set_meta(k, handoff[k])
 	if handoff.get("qa_failed", false): set_meta("failed", true)
 	if handoff.get("fresh", false): new_game(); return
@@ -2911,7 +2944,7 @@ func _from_handoff() -> void:
 		who = handoff.get("switch", handoff.who); cash = int(handoff.cash); played = handoff.played; health = handoff.health; armour = float(handoff.get("armour", 0.0)); action.done = handoff.done
 		_uncarry(); hero_areas[who] = area
 		if handoff.has("switch") and spots[who].distance_to(HEROES[who].at) < 0.5: spots[who] = preload("res://scripts/player.gd").curb(city, city.open_spot(spots[who]))  # never visited: off their raw address, onto a kerb
-		_start()  # his own town may not have loaded: he's in this one now
+		_start(); lessons()  # his own town may not have loaded: he's in this one now
 		if handoff.has("switch"):  # the second half of the switch: high over the new town, dropping down behind him
 			var p := player.global_position; var behind: Camera3D = player.arm.get_child(0)
 			drone.global_transform = Transform3D(Basis.from_euler(Vector3(-PI / 2 + 0.05, player.yaw, 0)), Vector3(p.x, 160.0, p.z)); drone.current = true; _freeze(true); switching = true
@@ -2931,7 +2964,7 @@ func _from_handoff() -> void:
 		for r in city.road_points_near(at, 400.0):
 			if r.distance_to(at) < bd: bd = r.distance_to(at); q = r
 	_uncarry(); spots[who] = city.open_spot(q)
-	_start(); action.end_mission()
+	_start(); action.end_mission(); lessons()
 	var hd: float = handoff.heading; var c: Node3D = action.add_car(q, Vector2(-sin(hd), -cos(hd)), handoff.kind)
 	c.global_position = Vector3(q.x, 0, q.y); c.rotation.y = hd
 	action.drive_now(c, float(handoff.speed)); action.wanted = int(handoff.wanted)
