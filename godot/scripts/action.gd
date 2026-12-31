@@ -1978,6 +1978,7 @@ func offer(id: String) -> void:
 
 ## All the street view says: that there is someone here to talk to. The rest is on the map (M).
 func talk_prompt() -> String:
+	if car == null and main.house and main.house.at_door(): return main.pad.prompt("Open the door (E)") if main.pad else "Open the door (E)"
 	if car == null and main.house and main.house.near() != "": return main.pad.prompt("Talk to %s (E)" % main.house.near()) if main.pad else "Talk to %s (E)" % main.house.near()
 	return objective() if mission.is_empty() and not contact.is_empty() and here().distance_to(contact.at) < TALK else ""
 

@@ -23,6 +23,36 @@ var said := 0
 var _arm := 0.0
 var _fov := 0.0
 var _cap: CapsuleShape3D
+var door_open := false
+var opened := 0
+var _hinge: Node3D
+var _leaf: Node3D
+var _knock := 0.0
+var _mapped := false
+var _shut: CollisionShape3D
+var _door_at := Vector3.ZERO   # the middle of the doorway, in the world
+
+## The front door, hung in the doorway the plan came with: entry is [x, z, out_x, out_z] in plan feet.
+func _hang_door(body: StaticBody3D) -> void:
+	var out := Vector3(d.entry[2], 0, d.entry[3]); var right := Vector3(out.z, 0, -out.x); var mid := Vector3(d.entry[0], 0, d.entry[1])
+	_door_at = T * mid
+	_hinge = Node3D.new(); add_child(_hinge); _hinge.transform = T * Transform3D(Basis(Vector3.UP, atan2(out.x, out.z)), mid - right * 1.5)
+	_leaf = Node3D.new(); _hinge.add_child(_leaf)
+	for part: Array in [[Vector3(3.0, 6.6, 0.16), Vector3(1.5, 3.35, 0), Color("#5a2f27")], [Vector3(0.2, 0.2, 0.45), Vector3(2.7, 3.1, 0), Color("#c9a24a")]]:
+		var m := StandardMaterial3D.new(); m.albedo_color = part[2]; var bx := BoxMesh.new(); bx.size = part[0]; bx.material = m
+		var mi := MeshInstance3D.new(); mi.mesh = bx; mi.position = part[1]; _leaf.add_child(mi)
+	_shut = CollisionShape3D.new(); var sh := BoxShape3D.new(); sh.size = Vector3(3.0, 6.6, 0.3) * FT; _shut.shape = sh
+	_shut.position = T * (mid + Vector3(0, 3.35, 0)); _shut.rotation.y = deg_to_rad(float(d.turn)) + atan2(out.x, out.z); body.add_child(_shut)
+
+## Close enough to the shut door, from either side, to open it.
+func at_door() -> bool:
+	if _hinge == null or door_open or main.player == null: return false
+	var v: Vector3 = main.player.global_position - _door_at
+	return absf(v.y) < 1.5 and Vector2(v.x, v.z).length() < 1.8
+
+func _swing(open: bool) -> void:
+	door_open = open; _shut.set_deferred("disabled", open)
+	create_tween().tween_property(_leaf, "rotation:y", 1.9 if open else 0.0, 0.5).set_trans(Tween.TRANS_SINE)
 var _lamps: Array[OmniLight3D] = []
 var _i := 0; var _wait := -1.0; var _stall := 0.0; var _was := Vector3.ZERO; var _up := false; var _went_in := false; var _bad := 0
 
@@ -52,6 +82,7 @@ func build(city: Node) -> void:
 	for b: Array in d.blocks:  # furniture, closed doors, railings
 		var one := CollisionShape3D.new(); var bx := BoxShape3D.new(); bx.size = Vector3(b[3] - b[0], b[4] - b[1], b[5] - b[2]) * FT; one.shape = bx
 		one.position = T * Vector3((b[0] + b[3]) / 2.0, (b[1] + b[4]) / 2.0, (b[2] + b[5]) / 2.0); one.rotation.y = deg_to_rad(float(d.turn)); body.add_child(one)
+	_hang_door(body)
 	for l: Array in d.lights:
 		var o := OmniLight3D.new(); o.position = T * Vector3(l[0], l[1], l[2]); o.omni_range = float(l[3]) * FT * 1.1; o.light_energy = 0.6; o.light_color = Color("#ffe2b8")
 		o.distance_fade_enabled = true; o.distance_fade_begin = 45.0; o.shadow_bias = 0.08; add_child(o); _lamps.append(o)
@@ -98,6 +129,7 @@ func near() -> String:
 	return "" if main.player == null else str(_nearest().get("name", ""))
 
 func talk() -> bool:
+	if at_door(): _swing(true); opened += 1; return true
 	var f := _nearest()
 	if f.is_empty(): return false
 	var me: Vector3 = main.player.global_position - f.node.global_position; f.node.rotation.y = atan2(me.x, me.z)
@@ -123,6 +155,7 @@ func _process(dt: float) -> void:
 		else: p.arm_len = _arm; p.base_fov = _fov; p.arm.shape.radius = 0.25; _cap.radius = 0.35
 	if on and main.player.gun: main.player.gun.visible = false   # nobody carries a pistol round their own kitchen
 	var me: Vector3 = main.player.global_position
+	if door_open and me.distance_to(_door_at) > 3.0: _swing(false)  # it swings shut behind you
 	for o in _lamps: o.shadow_enabled = on and absf(o.global_position.y - me.y - 1.5) < 1.8 and o.global_position.distance_to(me) < 7.0   # shadows from the lamps near you only
 	if on: for r in main._rain_fx: r.visible = false
 	var cam := get_viewport().get_camera_3d()
@@ -142,7 +175,9 @@ func _tour(dt: float) -> void:
 		var to: Vector3 = T * door - p.global_position; p.yaw = atan2(-to.x, -to.z); p.pitch = 0.0; p.arm_len = 6.0; _wait = 4.0
 	if _wait > 0.0: _wait -= dt; Input.action_release("forward"); return
 	if _i >= d.tour.size():
-		for c in [[_went_in, "walked in the front door"], [said >= 3, "talked to the family (%d)" % said], [_up, "went upstairs"], [not inside, "walked back out"], [_bad == 0, "no walls or furniture in the way (%d snags)" % _bad]]:
+		if not _mapped:  # the film ends on the map, so you can see where home is
+			_mapped = true; main.open_map(); get_tree().create_timer(3.5).timeout.connect(main.close_map); return
+		for c in [[_went_in, "walked in the front door"], [opened >= 2, "opened the door going in and coming out (%d)" % opened], [said >= 3, "talked to the family (%d)" % said], [_up, "went upstairs"], [not inside, "walked back out"], [_bad == 0, "no walls or furniture in the way (%d snags)" % _bad]]:
 			print("PASS " if c[0] else "FAIL ", c[1]); _bad += 0 if c[0] else 1
 		print("QA ", "FAILED" if _bad else "ALL PASS"); get_tree().quit(1 if _bad else 0); set_process(false); return
 	var step = d.tour[_i]
@@ -158,6 +193,10 @@ func _tour(dt: float) -> void:
 		_stall += dt; Input.action_release("forward")
 		if _stall > 1.0 and _stall - dt <= 1.0: main.action.use()
 		if _stall > 5.0: _stall = 0.0; _i += 1
+		return
+	if at_door():  # stand at it a moment, so the film shows it shut, then open it
+		_knock += dt; Input.action_release("forward")
+		if _knock > 1.2: _knock = 0.0; main.action.use()
 		return
 	var goal: Vector3 = T * Vector3(step[0], 0, step[1]); var v := goal - p.global_position; v.y = 0.0
 	_went_in = _went_in or inside; _up = _up or (inside and p.global_position.y > 2.3)

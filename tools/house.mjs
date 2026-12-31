@@ -102,9 +102,9 @@ const got = await pg.evaluate(async ({ plan, place }) => {
     block(new T.Box3(new T.Vector3(x1, 0, z1), new T.Vector3(x2, h, z2)));
   }
   for (const [x, z, r] of yard.bushes ?? []) { const m = new T.Mesh(new T.IcosahedronGeometry(r, 1), mat('#3f5e34', { roughness:1 })); m.position.set(x, r * .7, z); root.add(m); }
-  // the front door stands open against the wall, with a step and a mat
+  // the front door's step and mat: the door itself swings, so house.gd makes it
   const E = { x:entry.x, z:entry.y, r:entry.r }, dir = [[0, -1], [1, 0], [0, 1], [-1, 0]][E.r], leaf = new T.Group(); leaf.position.set(E.x, 0, E.z); leaf.rotation.y = [Math.PI, Math.PI / 2, 0, -Math.PI / 2][E.r]; root.add(leaf);
-  box(leaf, .14, 6.6, 2.9, '#5a2f27', -1.55, .05, -1.7); box(leaf, .2, .2, .25, '#c9a24a', -1.42, 3.1, -2.9); box(leaf, 6, .5, 4, '#a9a69f', 0, -.55, 2.3); box(leaf, 3, .06, 1.6, '#4b4238', 0, -.04, 1.5); box(leaf, 4, .06, 24, '#b5b2aa', 0, -.1, 15);   // and a path to the street
+  box(leaf, 6, .5, 4, '#a9a69f', 0, -.55, 2.3); box(leaf, 3, .06, 1.6, '#4b4238', 0, -.04, 1.5); box(leaf, 4, .06, 24, '#b5b2aa', 0, -.1, 15);   // and a path to the street
   lights.push([E.x + dir[0] * 1.5, 8, E.z + dir[1] * 1.5, 8]);
   // one mesh per material: a few dozen draws in place of a couple of thousand
   up(root); const bins = new Map(); let n = 0;
