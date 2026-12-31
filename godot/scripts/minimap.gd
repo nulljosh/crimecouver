@@ -352,7 +352,7 @@ func _draw() -> void:
 		if pts.size() > 1: draw_polyline(pts, Color("#ff4fd8"), 3.0 if not full else 4.0, true)
 	if waypoint != Vector2.INF: _dot(_to_screen(waypoint, here), Color("#ff4fd8"), 6.0)
 	# targets: mission markers yellow, thieves red, cops flashing red/blue
-	for c in A.cars: if is_instance_valid(c) and c != A.car and c.get_meta("mine", "") == main.who: _icon(_to_screen(Vector2(c.global_position.x, c.global_position.z), here), Color("#9fd0ff"), "V")   # your own car, where you left it
+	for c in A.cars: if is_instance_valid(c) and c != A.car and c.get_meta("mine", "") == main.who: _icon(_to_screen(Vector2(c.global_position.x, c.global_position.z), here), Color("#9fd0ff"), "car")   # your own car, where you left it
 	if not A.contact.is_empty(): _dot(_to_screen(A.contact.at, here), Color("#ffd23f"), 7.0)
 	for m in A.mission.get("markers", []):
 		if is_instance_valid(m): _dot(_to_screen(Vector2(m.global_position.x, m.global_position.z), here), Color("#ffd23f"), 7.0)
@@ -360,19 +360,18 @@ func _draw() -> void:
 		if t is Dictionary and not t.get("dead", false) and is_instance_valid(t.get("node")):
 			_dot(_to_screen(Vector2(t.node.global_position.x, t.node.global_position.z), here), Color("#ff3b30"), 5.0)
 	if main.shops:  # the gun store (orange G) and the respray (blue R)
-		_icon(_to_screen(main.shops.gun_at, here), Color("#ff8a3b"), "G")
-		_icon(_to_screen(main.shops.spray_at, here), Color("#5ab4ff"), "R")
-		for h in main.shops.homes: _icon(_to_screen(h.at, here), Color.WHITE, "H")
+		_icon(_to_screen(main.shops.gun_at, here), Color("#ff8a3b"), "gun")
+		_icon(_to_screen(main.shops.spray_at, here), Color("#5ab4ff"), "spray")
+		for h in main.shops.homes: _icon(_to_screen(h.at, here), Color.WHITE, "home")
 	if main.house and main.city.home_lot != Vector2.INF:  # your own house, on a computer that has its file
-		var at := _to_screen(main.city.home_lot, here)
-		_icon(at, Color("#5fd35a"), "H")
-		if full: draw_string(main.ui.display, at + Vector2(-36, -26), "OUR HOUSE", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color.WHITE)
+		_icon(_to_screen(main.city.home_lot, here), Color("#5fd35a"), "home")
+	if main.shops:
 		for t in main.shops.threads:
-			if full or t.distance_to(here) < 600.0: _icon(_to_screen(t, here), Color("#c9a0ff"), "C")
+			if full or t.distance_to(here) < 600.0: _icon(_to_screen(t, here), Color("#c9a0ff"), "clothes")
 		for p in main.shops.parlours:  # barber, cafe (F, food) and pawn shop
-			if full or p.at.distance_to(here) < 600.0: _icon(_to_screen(p.at, here), Color(str(main.shops.LOOK[p.kind][3])), {"barber": "B", "cafe": "F", "pawn": "P", "eds": "E"}[p.kind])
+			if full or p.at.distance_to(here) < 600.0: _icon(_to_screen(p.at, here), Color(str(main.shops.LOOK[p.kind][3])), p.kind)
 		for st in main.shops.stores:
-			if full or st.at.distance_to(here) < 600.0: _icon(_to_screen(st.at, here), (Color("#ffd23f") if st.get("gas", false) else Color("#5fd35a")) if st.cool <= A.clock else Color("#6b7075"), "$")
+			if full or st.at.distance_to(here) < 600.0: _icon(_to_screen(st.at, here), (Color("#ffd23f") if st.get("gas", false) else Color("#5fd35a")) if st.cool <= A.clock else Color("#6b7075"), "store")
 	for o in main.net.others.values():  # other players, teal
 		if full or o.to.distance_to(here) < 600.0: _dot(_to_screen(o.to, here), Color("#3fd9d0"), 5.0)
 	for c in A.cops:
@@ -427,7 +426,8 @@ func _mission_card() -> void:
 	lines.append(["", 8, Color.WHITE, ui.body])
 	for k in [["#ffd23f", "Job marker"], ["#ff4fd8", "Your route"], ["#ff3b30", "Targets and cops"], ["#ffffff", "You"]] + ([["#3fd9d0", "Other players"]] if main.settings.online else []):
 		lines.append(["●  " + k[1], 14, Color(k[0]), ui.body])
-	var h := 24.0
+	var key_h := PIN_NAMES.size() * 26.0 + 10.0
+	var h := 24.0 + key_h
 	for l in lines: h += _wrap_h(l[3], l[0], l[1], w - 36.0) + 6.0
 	draw_rect(Rect2(x, y, w, h), Color(0.04, 0.045, 0.06, 0.86)); draw_rect(Rect2(x, y, 4, h), Color("#ff3b30"))
 	var cy := y + 14.0
@@ -435,15 +435,38 @@ func _mission_card() -> void:
 		var f: Font = l[3]; var fs: int = l[1]
 		draw_multiline_string(f, Vector2(x + 20.0, cy + f.get_ascent(fs)), l[0], HORIZONTAL_ALIGNMENT_LEFT, w - 36.0, fs, -1, l[2])
 		cy += _wrap_h(f, l[0], fs, w - 36.0) + 6.0
+	for i in PIN_NAMES.size():
+		var at := Vector2(x + 31.0, cy + 14.0 + 26.0 * i); _icon(at, Color("#e8e4dc"), PIN_NAMES[i][0])
+		draw_string(ui.body, at + Vector2(22, 5), PIN_NAMES[i][1], HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(1, 1, 1, 0.85))
 
 func _wrap_h(f: Font, text: String, fs: int, width: float) -> float:
 	if text == "": return float(fs)
 	return f.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, width, fs).y
 
-func _icon(p: Vector2, col: Color, letter: String) -> void:
-	draw_rect(Rect2(p - Vector2(9, 9), Vector2(18, 18)), Color(0, 0, 0, 0.85)); draw_rect(Rect2(p - Vector2(7.5, 7.5), Vector2(15, 15)), col)
-	var f: Font = main.ui.display; var w := f.get_string_size(letter, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
-	draw_string(f, p + Vector2(-w * 0.5, 5.5), letter, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.05, 0.05, 0.06))
+## A round pin with a little picture on it, so nobody has to guess what a letter stood for.
+const PIN_NAMES := [["home", "Home: sleep and save"], ["store", "Store: buy or rob"], ["clothes", "Clothes"], ["barber", "Haircut"], ["cafe", "Food"], ["gun", "Guns"], ["pawn", "Pawn shop"], ["spray", "Garage: respray and tune"], ["car", "Your car"]]
+func _icon(p: Vector2, col: Color, kind: String) -> void:
+	var r := 11.0 if full else 9.5; var k := r / 10.0; var ink := Color(0.05, 0.05, 0.06)
+	draw_circle(p, r + 1.6, Color(0, 0, 0, 0.85), true, -1.0, true); draw_circle(p, r, col, true, -1.0, true)
+	var at := func(a: Array) -> PackedVector2Array:
+		var o := PackedVector2Array()
+		for i in range(0, a.size(), 2): o.append(p + Vector2(a[i], a[i + 1]) * k)
+		return o
+	match kind:
+		"home": draw_colored_polygon(at.call([-6, 0, 0, -6, 6, 0, 4, 0, 4, 5, -4, 5, -4, 0]), ink)
+		"clothes": draw_colored_polygon(at.call([-2, -5, 2, -5, 6, -2, 4.5, 1, 3, 0, 3, 5, -3, 5, -3, 0, -4.5, 1, -6, -2]), ink)
+		"barber":  # scissors
+			for x in [-1.0, 1.0]: draw_line(p + Vector2(-3 * x, -6) * k, p + Vector2(2 * x, 2) * k, ink, 1.8 * k, true); draw_arc(p + Vector2(3 * x, 4) * k, 1.9 * k, 0, TAU, 12, ink, 1.4 * k, true)
+		"cafe":  # a cup with a handle
+			draw_colored_polygon(at.call([-5, -3, 3, -3, 2, 5, -4, 5]), ink); draw_arc(p + Vector2(3.4, 0) * k, 2.2 * k, -1.4, 1.6, 10, ink, 1.5 * k, true)
+		"gun": draw_colored_polygon(at.call([-6, -4, 6, -4, 6, -1, 0, -1, -1, 1, -2.5, 1, -3, 5, -6, 5, -5, -1, -6, -1]), ink)
+		"spray":  # a spanner
+			draw_line(p + Vector2(-4, 5) * k, p + Vector2(2, -2) * k, ink, 2.8 * k, true); draw_arc(p + Vector2(3, -3) * k, 2.6 * k, 0.4, 5.0, 12, ink, 2.0 * k, true)
+		"car": draw_colored_polygon(at.call([-6, 0, -4, 0, -2.5, -4, 2.5, -4, 4, 0, 6, 0, 6, 3.5, -6, 3.5]), ink); draw_circle(p + Vector2(-3, 4) * k, 1.7 * k, ink); draw_circle(p + Vector2(3, 4) * k, 1.7 * k, ink)
+		"eds": draw_colored_polygon(at.call([-1.3, -6, 1.3, -6, 1.3, -1, 4, 5, -4, 5, -1.3, -1]), ink)
+		_:
+			var letter := "P" if kind == "pawn" else "$"; var f: Font = main.ui.display; var fs := int(15 * k); var w := f.get_string_size(letter, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+			draw_string(f, p + Vector2(-w * 0.5, 5.5 * k), letter, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, ink)
 
 func _dot(p: Vector2, col: Color, r: float) -> void:
 	draw_circle(p, r + 1.5, Color(0, 0, 0, 0.85)); draw_circle(p, r, col)

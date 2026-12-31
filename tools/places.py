@@ -117,5 +117,34 @@ def main():
     for p in out: print(p[2], "|", p[3], "|", p[0], p[1])
 
 
+# What Joshua, who grew up there, says the listings get wrong: closed, renamed, or on the wrong bit of wall. (x east, z south)
+FIX = {"brookswood": {
+    "gone": ["Petfude.ca", "The Diligent Diva", "Petfare", "Pharmacy Care Clinic"],
+    "name": {"Great Canadian Dollar Store": "Dollarama"},
+    "at": {"McDonald's": (-129.2, -90), "Brookswood Brewing Company": (-129.2, -82), "Vape Street": (-131, -74),   # north to south
+           "Bosley's": (-15.7, -84), "Brookswood Nail Salon": (-16.3, -70), "Presto Cleaners": (-16.6, -63),        # Presto beside Starbucks
+           "Smile365 Dental": (161, 74), "Belle en Rose Skin Studio": (161, 80), "Belmont Physiotherapy and Health Clinic": (165, 88)},   # the 40 Avenue end
+    "tall": {"Belmont Centre": 13.5}}}   # shops at the street, three floors of flats over them
+
+
+def fix(area):
+    f = FIX[area]
+    for folder in ("site", "godot"):
+        path = ROOT / folder / "data" / f"{area}.json"; d = json.loads(path.read_text())
+        d["pois"] = [p for p in d["pois"] if p[3] not in f["gone"]]
+        for p in d["pois"]:
+            p[3] = f["name"].get(p[3], p[3])
+            if p[3] in f["at"]: p[0], p[1] = f["at"][p[3]]; p[4:] = [-1.0, 0.0] if p[0] > 0 or p[0] > -50 else [1.0, 0.0]
+        for b in d["buildings"]:
+            if b.get("n") in f["tall"]: b["h"] = f["tall"][b["n"]]
+        names = [p[3] for p in d["pois"]]; assert all(n in names for n in f["at"]) and not any(n in names for n in f["gone"])
+        path.write_text(json.dumps(d, separators=(",", ":"), ensure_ascii=False))
+
+
 assert all(map(person, ["Maureen Perry", "Clinic - Maureen Perry", "Rhianna Michael - Terra Casa", "Richard Vega Tattoo Studio"])) and not any(map(person, ["Jim's Pizzeria", "Red Swan Pizza", "Langley Barber Shop"]))
-if __name__ == "__main__": main()
+if __name__ == "__main__":
+    if sys.argv[1:2] == ["--fix"]: fix(sys.argv[2])   # just the corrections
+    else:
+        main()
+        area = sys.argv[sys.argv.index("--area") + 1] if "--area" in sys.argv else ""
+        if area in FIX: fix(area)

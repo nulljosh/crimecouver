@@ -23,20 +23,20 @@ vec3 hsv2rgb(vec3 c) {
 
 void fragment() {
 	vec4 c = texture(tex, UV);
-	vec3 h = rgb2hsv(c.rgb);
+	vec3 h = rgb2hsv(pow(c.rgb, vec3(1.0 / 2.2)));  // the ranges below are read off the picture, and the picture arrives linear
 	float top; vec3 n;
 	if (olive_top) {
 		top = smoothstep(0.15, 0.17, h.x) * (1.0 - smoothstep(0.30, 0.33, h.x)) * smoothstep(0.18, 0.28, h.y) * smoothstep(0.12, 0.2, h.z);
-		n = vec3(hue, 0.55, h.z * 1.05);
+		n = vec3(hue, 0.45, h.z * 1.05);
 	} else if (grey_top) {
 		top = (1.0 - smoothstep(0.08, 0.16, h.y)) * smoothstep(0.3, 0.4, h.z) * (1.0 - smoothstep(0.78, 0.86, h.z));
-		n = vec3(hue, 0.5, h.z * 0.95);
+		n = vec3(hue, 0.4, h.z * 0.95);
 	} else {
 		top = smoothstep(0.11, 0.125, h.x) * (1.0 - smoothstep(0.18, 0.2, h.x)) * smoothstep(0.5, 0.6, h.y);
-		n = vec3(fract(h.x + hue), h.y * 0.9, h.z * 0.92);
+		n = vec3(fract(h.x + hue), h.y * 0.6, h.z * 0.72);
 	}
-	if (dark) { n.y *= 0.3; n.z *= 0.4; }
+	if (dark) { n.y *= 0.4; n.z *= 0.45; }
 	if (plain) top = 0.0;
-	ALBEDO = mix(c.rgb, hsv2rgb(n), top);
+	ALBEDO = mix(c.rgb, pow(hsv2rgb(n), vec3(2.2)), top);
 	ROUGHNESS = 0.85;
 }

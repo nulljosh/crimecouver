@@ -148,7 +148,7 @@ func build(pois: Array) -> void:
 			for iz in [1.0, 4.0, 7.0, 10.0, 12.5]:
 				var q: Vector2 = kp + along * ix + out * iz
 				if city.blocked(q) or city.wet(q) or city.road_dist(q, 8.0) < 7.0 or (main.area != "downtown" and city.on_lot(q)): ok = false  # out of town a mapped lot belongs to a real store
-		if ok: _gas(kp, out)
+		if ok and not (main.area == "brookswood" and kp.length() < 400.0): _gas(kp, out)  # there is no gas station on 40th
 	var hp := []
 	if main.area == "downtown": for h in main.HEROES: hp.append(main.HEROES[h].at)
 	else: hp.append(city.open_spot(Vector2(90, 90)))
@@ -278,7 +278,7 @@ func _furnish() -> void:
 				for z in [-0.8, 0.8]: _box(Vector3(0.4, 0.46, 0.4), at + Vector3(0, 0.23, z), trim)
 			_box(Vector3(0.9, 0.5, 0.5), Vector3(-1.7, 1.31, -1.4), steel, false); _box(Vector3(1.0, 0.35, 0.5), Vector3(1.7, 1.23, -1.4), Color("#cfe0e8"), false)
 			_box(Vector3(2.0, 1.0, 0.05), Vector3(3.2, 1.8, -3.07), dark, false)
-			for i in CAFE.size(): _sign("%s  %s" % [CAFE[i][0], main.ui.dollars(CAFE[i][2])], 28, Vector3(3.2, 2.1 - 0.28 * i, -3.03), Color.WHITE)
+			for i in CAFE.size(): _sign("%s  %s" % [CAFE[i][0], main.ui.dollars(main.dear(CAFE[i][2]))], 28, Vector3(3.2, 2.1 - 0.28 * i, -3.03), Color.WHITE)
 		"eds":  # chips and a fridge by the door, then the wall of glass
 			for x in [-4.15, 4.15]:
 				for y in [0.5, 1.1, 1.7]:
@@ -387,8 +387,8 @@ func _clerk(k: int) -> void:
 ## The rows at a barber's, cafe's or pawn shop's counter.
 func _rows() -> Array:
 	match counter:
-		"barber": return CUTS.map(func(c): return "%s    %s" % [c[0], main.ui.dollars(c[2]) if int(c[2]) > 0 else "free"])
-		"cafe": return CAFE.map(func(c): return "%s    %s" % [c[0], main.ui.dollars(c[2])])
+		"barber": return CUTS.map(func(c): return "%s    %s" % [c[0], main.ui.dollars(main.dear(c[2])) if int(c[2]) > 0 else "free"])
+		"cafe": return CAFE.map(func(c): return "%s    %s" % [c[0], main.ui.dollars(main.dear(c[2]))])
 		"eds": return EDS.map(func(c): return "%s    %s" % [c[0], main.ui.dollars(_eds_price(c))])
 		"pawn": return GOODS.filter(func(g): return g[0] != "armour").map(func(g): return "%s    %s" % [action.WEAPONS[g[0]].name, "pays " + main.ui.dollars(int(int(g[1]) * PAWN)) if action.owned.has(g[0]) else "none to sell"])
 	return []
@@ -404,7 +404,7 @@ func serve(i: int) -> bool:
 		if action.weapon == g: action.pick_weapon("pistol")
 		action.owned.erase(g); main.cash += pays; action._say(gun, "Sold. +%s" % main.ui.dollars(pays))
 	else:
-		var row: Array = CUTS[i] if counter == "barber" else (EDS[i] if counter == "eds" else CAFE[i]); var price: int = _eds_price(row) if counter == "eds" else int(row[2]); var what: String = String(row[0]).to_upper()
+		var row: Array = CUTS[i] if counter == "barber" else (EDS[i] if counter == "eds" else CAFE[i]); var price: int = _eds_price(row) if counter == "eds" else main.dear(int(row[2])); var what: String = String(row[0]).to_upper()
 		if main.cash < price: action._say(what, "%s. You have %s." % [main.ui.dollars(price), main.ui.dollars(main.cash)]); return false
 		main.cash -= price
 		if counter == "barber":
@@ -470,7 +470,7 @@ func _garage_out() -> void:
 func upgrade(i: int) -> bool:
 	var c: Node3D = action.car
 	if c == null: return false
-	var u: Array = UPGRADES[i]; var lvl := int(c.get_meta(u[0], 0)); var price: int = int(u[1]) * (lvl + 1)
+	var u: Array = UPGRADES[i]; var lvl := int(c.get_meta(u[0], 0)); var price: int = main.dear(int(u[1]) * (lvl + 1))
 	if lvl >= int(u[2]): action._say(String(u[3]).to_upper(), "Maxed out."); return false
 	if main.cash < price: action._say(String(u[3]).to_upper(), "%s. You have %s." % [main.ui.dollars(price), main.ui.dollars(main.cash)]); return false
 	main.cash -= price; c.set_meta(u[0], lvl + 1); upgrades += 1
@@ -634,7 +634,7 @@ func _counter() -> void:
 	for i in GOODS.size():  # rows are buttons, so a phone can tap them
 		var g: String = GOODS[i][0]
 		var b := Button.new(); b.flat = true; b.alignment = HORIZONTAL_ALIGNMENT_LEFT; b.focus_mode = Control.FOCUS_NONE
-		b.text = "%d    %s    %s" % [i + 1, ("Body armour" if g == "armour" else String(action.WEAPONS[g].name)), main.ui.dollars(GOODS[i][1])]
+		b.text = "%d    %s    %s" % [i + 1, ("Body armour" if g == "armour" else String(action.WEAPONS[g].name)), main.ui.dollars(main.dear(GOODS[i][1]))]
 		b.add_theme_font_override("font", main.ui.body); b.add_theme_font_size_override("font_size", 20)
 		for st in ["normal", "pressed", "focus"]: b.add_theme_stylebox_override(st, empty)
 		b.add_theme_stylebox_override("hover", hover)
@@ -646,7 +646,7 @@ func _counter() -> void:
 		b.add_theme_stylebox_override("hover", hover); b.pressed.connect(upgrade.bind(i)); b.visible = false; box.add_child(b); _ubtns.append(b)
 	for i in HATS.size():  # the clothes store's rows
 		var b := Button.new(); b.flat = true; b.alignment = HORIZONTAL_ALIGNMENT_LEFT; b.focus_mode = Control.FOCUS_NONE
-		b.text = "%d    %s    %s" % [i + 1, HATS[i][0], main.ui.dollars(HATS[i][2]) if int(HATS[i][2]) > 0 else "free"]
+		b.text = "%d    %s    %s" % [i + 1, HATS[i][0], main.ui.dollars(main.dear(HATS[i][2])) if int(HATS[i][2]) > 0 else "free"]
 		b.add_theme_font_override("font", main.ui.body); b.add_theme_font_size_override("font_size", 20)
 		for st in ["normal", "pressed", "focus"]: b.add_theme_stylebox_override(st, empty)
 		b.add_theme_stylebox_override("hover", hover); b.pressed.connect(dress.bind(i)); b.visible = false; box.add_child(b); _cbtns.append(b)
@@ -671,7 +671,7 @@ func _show() -> void:
 		_ubtns[i].visible = bay_open and robbing.is_empty()
 		if bay_open and action.car:
 			var u: Array = UPGRADES[i]; var lvl := int(action.car.get_meta(u[0], 0))
-			_ubtns[i].text = "%d    %s%s    %s" % [i + 1, u[3], (" %d" % (lvl + 1)) if int(u[2]) > 1 else "", "fitted" if lvl >= int(u[2]) else main.ui.dollars(int(u[1]) * (lvl + 1))]
+			_ubtns[i].text = "%d    %s%s    %s" % [i + 1, u[3], (" %d" % (lvl + 1)) if int(u[2]) > 1 else "", "fitted" if lvl >= int(u[2]) else main.ui.dollars(main.dear(int(u[1]) * (lvl + 1)))]
 	if bay_open and robbing.is_empty():
 		_title.text = "RESPRAY"; _foot.text = "You have %s. %s" % [main.ui.dollars(main.cash), _pick("fits it, drive out to leave.") if _on_pad() else "Tap to fit, drive out to leave." if Engine.has_meta("touch") else "1 or 2 fits, drive out to leave."]
 	elif wear_open and not open and robbing.is_empty():
@@ -711,7 +711,7 @@ func tap(p: Vector2) -> bool:
 
 ## Buy GOODS[i]: a gun goes in the bag full, armour fills to 100. False when the cash isn't there.
 func buy(i: int) -> bool:
-	var g: String = GOODS[i][0]; var price: int = GOODS[i][1]
+	var g: String = GOODS[i][0]; var price: int = main.dear(GOODS[i][1])
 	var what: String = "BODY ARMOUR" if g == "armour" else String(action.WEAPONS[g].name).to_upper()
 	if main.cash < price: action._say(what, "%s. You have %s." % [main.ui.dollars(price), main.ui.dollars(main.cash)]); return false
 	main.cash -= price; bought += 1
@@ -725,7 +725,7 @@ func buy(i: int) -> bool:
 
 ## Put on HATS[i] at a clothes store. A new look loses 1 or 2 stars when no cruiser is in sight.
 func dress(i: int) -> bool:
-	var h: Array = HATS[i]; var price: int = h[2]
+	var h: Array = HATS[i]; var price: int = main.dear(h[2])
 	if main.cash < price: action._say("THREADS", "%s. You have %s." % [main.ui.dollars(price), main.ui.dollars(main.cash)]); return false
 	main.cash -= price; dressed += 1
 	main.outfits[main.who] = h[1]; main.player.set_hat(h[1])
@@ -813,9 +813,10 @@ func _process(dt: float) -> void:
 			main.cash += d.cash; picked += 1; d.node.queue_free(); drops.erase(d)
 			action._say("+%s" % main.ui.dollars(d.cash), "Cash"); main.mark("cash")
 	var was := open
-	open = action.car == null and me.distance_to(gun_at) < 1.6
+	var at_counter: bool = action.car == null and (inside != "" or main.qa != "")  # nothing is sold on the sidewalk: go in and talk to somebody
+	open = at_counter and me.distance_to(gun_at) < 1.6
 	var wear_was := wear_open; wear_open = false
-	for t in threads: if action.car == null and me.distance_to(t) < 1.6: wear_open = true
+	for t in threads: if at_counter and me.distance_to(t) < 1.6: wear_open = true
 	if wear_open != wear_was: _show()
 	if open and not was: main.mark("gun_store")
 	if not robbing.is_empty():

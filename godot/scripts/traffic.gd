@@ -303,13 +303,17 @@ func nearest(p: Vector3, r: float):
 
 ## Pull the driver out: the car leaves traffic and is yours; the driver runs for it.
 var last_ped = null  # the driver take() pulled out
-func take(c: Dictionary, role := "") -> Node3D:
+## With `held`, whoever is driving stays in the seat for now: action._yank drags them out.
+func take(c: Dictionary, role := "", held := false) -> Node3D:
 	cars.erase(c)
 	c.node.set_meta("tow", true)  # out of traffic for good: if it ends up stopped in a lane, action._populate tows it
-	var n: Node3D = c.node; action.Driver.unseat(n); var f := Vector2(-sin(c.h), -cos(c.h)); var side := _right(f) * -2.2  # driver's door, the left side
+	var n: Node3D = c.node
+	if not held: action.Driver.unseat(n)
+	var f := Vector2(-sin(c.h), -cos(c.h)); var side := _right(f) * -2.2  # driver's door, the left side
 	var at := Vector2(n.global_position.x, n.global_position.z) + side
-	var ped: Dictionary = action.add_ped(at, role); last_ped = ped
+	var ped: Dictionary = action.add_ped(at, role, n.get_meta("pick", -1) if role == "" else -1); last_ped = ped  # the same person who was at the wheel
 	ped.dir = (side + f * 0.5).normalized(); ped.speed = 4.5
 	var ap: AnimationPlayer = ped.anim
 	if ap and ap.has_animation("Run_02"): ap.get_animation("Run_02").loop_mode = Animation.LOOP_LINEAR; ap.play("Run_02")
+	if held: ped.node.visible = false; ped["out_t"] = 99.0; n.set_meta("yank", ped)
 	return n

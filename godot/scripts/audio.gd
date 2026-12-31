@@ -105,13 +105,15 @@ func _fade(p: AudioStreamPlayer, db: float, t: float) -> void:
 
 func _process(dt: float) -> void:
 	var s: String = main.state
-	var scene := "menu" if s in ["boot", "intro", "title"] else ("pause" if s == "pause" else "city")
+	var scene := "menu" if s in ["boot", "intro", "title"] else ("pause" if s == "pause" else ("film" if s == "film" else "city"))
 	if scene != _scene:
 		_scene = scene
 		match scene:
 			"menu": _fade(music, -4.0, 1.0); _fade(bed, -22.0, 1.5)
 			"city": _fade(music, -80.0, 1.5); _fade(bed, -6.0, 1.5)
+			"film": _fade(music, -80.0, 0.4); _fade(bed, -80.0, 0.4)
 			"pause": _fade(music, -14.0, 0.6); _fade(bed, -20.0, 0.6)
+	if scene == "film": return  # it brings its own sound
 	if scene == "city": _city(dt)
 	var in_car: bool = scene != "menu" and main.action != null and main.action.car != null
 	if in_car and not _in_car:

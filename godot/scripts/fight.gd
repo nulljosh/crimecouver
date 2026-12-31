@@ -18,11 +18,23 @@ var counter_t := 0.0      # after a dodge at the right moment your next one hits
 var landed := 0
 var taken := 0
 
+const Arms := preload("res://scripts/arms.gd")
+const OPEN := ["jab", "cross", "body", "lhook", "hook"]   # the first two of a combo
+const FINISH := ["uppercut", "overhand", "kick"]
+var thrown := ""          # the last one, so you never see the same twice running
+
 func hp(p: Dictionary) -> float: return p.get("hp", 100.0)
 
 func _jab(ap: AnimationPlayer, speed: float) -> void:
 	if ap == null or not ap.has_animation("Right_Jab_from_Guard"): return
 	ap.get_animation("Right_Jab_from_Guard").loop_mode = Animation.LOOP_NONE; ap.stop(true); ap.play("Right_Jab_from_Guard", 0.08, speed)
+
+## Throw one: any but the last one thrown. The jab is a clip, the rest are arms.gd. Returns how long it takes.
+func _throw(person: Node3D, model: Node3D, turned: float, ap: AnimationPlayer, from: Array, speed := 2.9) -> float:
+	var kinds := from.filter(func(k): return k != thrown); thrown = kinds[randi() % kinds.size()]
+	var arms: SkeletonModifier3D = Arms.on(person, model, turned) if thrown != "jab" else null
+	if arms == null: _jab(ap, speed); return 0.38
+	return arms.swing(thrown)
 
 ## Who a swing is meant for: the nearest one on their feet, somebody already fighting first, and never one behind your back.
 func target() -> Dictionary:
@@ -43,7 +55,7 @@ func swing() -> void:
 	if h == null or A.car or h.punch_t > 0.0 or dodge_t > 0.0: return
 	combo = (combo + 1) % 3 if A.clock - last < 1.3 else 0
 	last = A.clock; var big := combo == 2
-	h.punch_t = 0.62 if big else 0.38; _jab(h.anim, 1.9 if big else 2.9)
+	h.punch_t = _throw(h, h.model, h.turn, h.anim, FINISH if big else OPEN) if h.model else 0.38
 	var p := target()
 	if p.is_empty(): return
 	var d: Vector3 = p.node.global_position - h.global_position; d.y = 0.0; var l := maxf(d.length(), 0.01)
@@ -121,7 +133,10 @@ func tick(p: Dictionary, n: Node3D, dt: float) -> bool:
 	if p.get("out_t", 0.0) > 0.0:
 		p.out_t -= dt
 		if p.out_t > 0.0: return true
-		p["hp"] = 60.0; p["scared"] = true; p["stun"] = 1.6
+		p["hp"] = 60.0; p["stun"] = 1.6
+		if p.get("hurled", false): p["fight"] = 15.0; p["swing_t"] = 0.6   # that was their car
+		else: p["scared"] = true
+		p.erase("hurled")
 		var doll = p.get("doll"); p.erase("doll")
 		if is_instance_valid(doll): doll.get_up(n, p.anim, "Stand_Up1", 1.4)
 		elif p.anim and p.anim.has_animation("Stand_Up1"): p.anim.get_animation("Stand_Up1").loop_mode = Animation.LOOP_NONE; p.anim.play("Stand_Up1", 0.2, 1.4)
@@ -150,8 +165,14 @@ func tick(p: Dictionary, n: Node3D, dt: float) -> bool:
 		return true
 	if p.anim and p.anim.has_animation("Idle") and p.anim.current_animation == "Run_02": p.anim.play("Idle", 0.15)
 	p["swing_t"] = float(p.get("swing_t", 1.0)) - dt
-	if p.swing_t <= 0.0: p.swing_t = randf_range(1.1, 2.0); p["wind"] = WINDUP; _jab(p.anim, 1.3)
+	if p.swing_t <= 0.0: p.swing_t = randf_range(1.1, 2.0); p["wind"] = WINDUP; _wind(p)
 	return true
+
+## Theirs, slower than yours so you can see it coming: it lands as WINDUP runs out.
+func _wind(p: Dictionary) -> void:
+	_throw(p.node, p.node, 0.0, p.anim, OPEN + ["uppercut", "overhand"], 1.3)
+	var arms: SkeletonModifier3D = Arms.on(p.node, p.node) if thrown != "jab" else null
+	if arms: arms.t = -0.35
 
 func _theirs(p: Dictionary, d: Vector3, l: float) -> void:
 	if dodge_t > 0.0 or l > REACH + 0.6: return
