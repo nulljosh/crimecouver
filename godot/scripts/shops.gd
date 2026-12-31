@@ -207,6 +207,16 @@ func go_in() -> bool:
 	action._door(main.player.global_position); main.mark("in_" + inside); _show()
 	return true
 
+## What E would do at a counter or a doorway, for the touch screen's button.
+func use_label() -> String:
+	if inside != "" and not robbing.is_empty() and action.here().y - door.y <= -1.7: return "GRAB"
+	if inside in ["store", "eds"] and robbing.is_empty() and not _clerk_down and is_instance_valid(_clerk_n) and main.player.aiming and action.here().distance_to(door) <= 3.2: return "HOLD UP"
+	if inside != "" or action.car: return ""
+	if action.wanted < 2 and robbing.is_empty() and not _doorway(action.here()).is_empty(): return "GO IN"
+	for st in stores + parlours.filter(func(p): return p.has("take")):
+		if robbing.is_empty() and action.here().distance_to(st.at) <= 1.6: return "ROB"
+	return ""
+
 ## Back out to the store's door.
 func leave() -> void:
 	if inside == "": return
@@ -537,7 +547,7 @@ const HANDFULS := 8
 func threaten() -> bool:
 	if not inside in ["store", "eds"] or not robbing.is_empty() or _clerk_down or not is_instance_valid(_clerk_n) or not main.player.aiming or action.here().distance_to(door) > 3.2: return false
 	if not try_rob(): return false
-	if not robbing.is_empty(): action._say("CLERK", "Okay! Take it! Come round and take it, %s!" % (main.pad.names("{Y}") if _on_pad() else "E"))
+	if not robbing.is_empty(): action._say("CLERK", "Okay! Take it! Come round and take it, %s!" % (main.pad.names("{Y}") if _on_pad() else ("GRAB" if main.touch else "E")))
 	return true
 
 ## Or just shoot him: he goes down, the till is yours, and the cops care a lot more.
