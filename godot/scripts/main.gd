@@ -2118,6 +2118,8 @@ func _qa_damage(check: Callable) -> void:
 		if c != a and c != b and is_instance_valid(c) and c.global_position.distance_to(mid) < 20.0: A.cars.erase(c); c.global_position.y = -200.0; c.queue_free()
 	for p in A.peds.duplicate():
 		if p.node.global_position.distance_to(mid) < 20.0: A.peds.erase(p); p.node.global_position.y = -200.0; p.node.queue_free()
+	for tc in A.traffic.cars.duplicate():  # moving traffic too: it took the hit on the web build (2026-12-30, hp 56 and 100, slid 0 m)
+		if tc.node != b and tc.node.global_position.distance_to(mid) < 20.0: A.traffic.cars.erase(tc); tc.node.global_position.y = -200.0; tc.node.queue_free()
 	for k in A.cops.duplicate():
 		if k.node.global_position.distance_to(mid) < 20.0: A.cops.erase(k); k.node.global_position.y = -200.0; k.node.queue_free()
 	var b0 := b.global_position; var hp_a: float = D.hp(a)
