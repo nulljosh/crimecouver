@@ -32,17 +32,17 @@ ACT2 = [("card-Joshua", "card", 0, 2.5, 3, "full", [WHO("Joshua")]),
         ("card-Ben", "card", 0, 2.5, 3, "full", [WHO("Ben")]),
         ("card-Dad", "card", 0, 2.5, 3, "full", [WHO("Dad")]),
         ("card-Sarah", "card", 0, 2.5, 3, "full", [WHO("Sarah")]),
-        ("police", "start_Joshua", 0, 4.2, 3, "full", [CAP("You can drive it,")]),
+        ("police", "start_Joshua", 0, 9.5, 3, "full", [CAP("You can drive it,")]),
         ("Brian", "boom", 0, -2.6, 3, "full", []),
         ("Brian", "step_kill", 0, 1.5, 3, "full", []),
         ("Sarah", "step_chase", 0, 0.7, 2, "full", []),
         ("Boat", "step_drive_to", 1, 5.4, 4, "full", [CAP("or take the boat,")]),
         ("Brookswood", "start_Brian", 0, 56.3, 4, "full", [CAP("all the way to Brookswood,")]),
         ("Brookswood", "start_Brian", 0, 79.0, 2, "full", [])]
-ACT3 = [("police", "start_Joshua", 0, 109.8, 4, "full", [CAP("until the cops show up.", 1)]),   # the roadblock at dusk
-        ("police", "start_Joshua", 0, 70.0, 2, "full", []), ("Sarah", "step_kill", 1, -0.1, 1, "full", []),
-        ("police", "start_Joshua", 0, 112.0, 3, "full", []), ("Sarah", "boom", 0, -0.2, 1, "full", []),
-        ("Joshua", "boom", 0, 3.2, 1, "full", []), ("police", "start_Joshua", 0, 114.8, 2, "full", []),
+ACT3 = [("police", "start_Joshua", 0, 33.0, 4, "full", [CAP("until the cops show up.", 1)]),   # the roadblock at dusk
+        ("police", "start_Joshua", 0, 54.0, 2, "full", []), ("Sarah", "step_kill", 1, -0.1, 1, "full", []),
+        ("police", "start_Joshua", 0, 109.8, 3, "full", []), ("Sarah", "boom", 0, -0.2, 1, "full", []),
+        ("Joshua", "boom", 0, 3.2, 1, "full", []), ("police", "start_Joshua", 0, 131.0, 2, "full", []),
         ("Joshua", "boom", 0, -0.7, 2, "full", []),
         ("police", "canucked", 0, -0.7, 5, "full", [])]
 END = [("flyover", "title", 0, 8.0, 3, "full", [CAP("Mom says dinner's at six.")]),

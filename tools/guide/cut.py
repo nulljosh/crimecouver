@@ -6,7 +6,7 @@
 FOOTAGE holds each take's .mp4 and .log (gh run download <Reel run> -D FOOTAGE). The logs carry "MARK <event> <frame>"
 lines, so a shot starts on something that happened, not at a time picked by hand. script.json gives each line its
 "shots": [take, event, nth, seconds from it, share of the line, speed, zoom]; an empty event counts from the take's
-start. A line runs as long as its voice clip (tools/guide/voice.py) plus "wait" before it and "after" behind it.
+start, and "+" carries straight on from the shot before. A line runs as long as its voice clip (tools/guide/voice.py) plus "wait" before it and "after" behind it.
 OUT (tools/guide/out) gets letsplay-1080p.mp4, letsplay.mp4 (720p, under the website's 25 MB), letsplay.jpg (the
 poster), letsplay.vtt and sheet.jpg (a frame every 4 s, to look at). --draft cuts it small and fast."""
 import json, os, re, subprocess, sys
@@ -51,8 +51,10 @@ for line in script:
     voice = next((p for x in (".m4a", ".wav", ".mp3") if (p := here / "voice-real" / f"{line['id']}{x}").exists()), here / "voice" / f"{line['id']}.mp3")  # a real recording beats the generated one
     said = seconds(voice)
     wait, after = line.get("wait", .15), line.get("after", .5)
-    n = round((wait + said + after) * FPS); shots = line["shots"]; whole = sum(s[4] if len(s) > 4 else 1 for s in shots); left = n
+    n = round((wait + said + after) * FPS); shots = line["shots"]; whole = sum(s[4] if len(s) > 4 else 1 for s in shots if s != "+"); left = n
     for k, s in enumerate(shots):
+        if s == "+":  # the film runs straight on from the shot before: no jump
+            p = segs[-1]; segs.append(dict(p, at=p["at"] + p["frames"] / FPS * p["speed"], frames=left)); continue
         take, ev, nth, off = s[:4]; speed = s[5] if len(s) > 5 else 1; zoom = s[6] if len(s) > 6 else None
         frames = left if k == len(shots) - 1 else round(n * (s[4] if len(s) > 4 else 1) / whole); left -= frames
         if take not in films: sys.exit(f"{line['id']}: no take {take} in {foot}")
