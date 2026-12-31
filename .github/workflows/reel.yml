@@ -54,6 +54,8 @@ jobs:
               - { name: card-Dad, args: "--demo --as Brian --portrait --closeup --hour 17.5", timeout: 40 }
               - { name: card-Ben, args: "--demo --as Ben --portrait --closeup --hour 17.5", timeout: 40 }
               - { name: card-Sarah, args: "--demo --as Sarah --portrait --closeup --hour 17.5", timeout: 40 }
+              - { name: t-vulkan, args: "--demo --flyover", engine: "--rendering-driver vulkan" }
+              - { name: t-mobile, args: "--demo --flyover", engine: "--rendering-method mobile" }
               - { name: flyover, args: "--demo --flyover" }  # from here to the drive: the trailer's takes, no HUD, moving cameras (tools/make_trailer.py)
               - { name: Joshua, args: "--demo --as Joshua --nohud --cine --hour 16.5" }
               - { name: Brian, args: "--demo --as Brian --nohud --cine --hour 17" }
