@@ -58,7 +58,6 @@ Each step ships when its test passes on a film from the real game. The loop take
 - [ ] Shaders built before release, so the first launch takes seconds.
 - [ ] HD on by default on strong Macs and PCs, with a switch in Settings.
 - [ ] A drive through Brookswood, filmed.
-- [ ] New trailer.
 - [ ] Unreal side by side.
 
 ## Timeline
