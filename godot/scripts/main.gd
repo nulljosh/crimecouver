@@ -81,7 +81,7 @@ func _ready() -> void:
 	if i >= 0 and i + 1 < args.size(): qa = args[i + 1]; SAVE = "user://qa_save.json"; DirAccess.remove_absolute(SAVE); HANDOFF = "user://qa_handoff.json"
 	if qa != "": seed(hash(" ".join(args)))  # QA plays one fixed world per command line (traffic, parked cars, people): a failure replays the same way
 	demo = "--demo" in args
-	settings.merge(drop_wrong(read_json(CFG), settings), true)
+	if qa == "": settings.merge(drop_wrong(read_json(CFG), settings), true)  # tests and filmed takes run on the defaults: a muted game made a silent film
 	var desktop: bool = not (OS.has_feature("web") or OS.has_feature("mobile"))
 	if desktop: fs_default(settings)
 	if desktop and qa == "": desktop_scale(get_tree().root)
@@ -731,7 +731,7 @@ func set_setting(k: String, v, store := true) -> void:
 		"master": audio.set_volume("Master", v)
 		"music": audio.set_volume("Music", v)
 		"sfx": audio.set_volume("SFX", v)
-	if store: write_file(CFG, JSON.stringify(settings))
+	if store and qa == "": write_file(CFG, JSON.stringify(settings))  # a test run never writes over your settings
 
 ## Render scale: the 3D view draws at a fraction of the window and FSR sharpens it back up. Auto aims for about 1440
 ## lines, so a 5K iMac draws at under half its native size (the HUD stays sharp at full size).
@@ -1198,6 +1198,9 @@ func _qa(dt: float) -> void:
 		check.call(z1 < z0 * 0.9 and map.zoom > z1 * 1.2, "big map zooms: wheel and pinch in %.0f -> %.0f m, minus key back to %.0f m" % [z0, z1, map.zoom])
 		set_setting("fov", 80.0, false); check.call(player.base_fov == 80.0, "field of view setting applies")
 		set_setting("fov", settings.fov, false)
+		var cfg := func() -> String: return FileAccess.get_file_as_string(CFG) if FileAccess.file_exists(CFG) else ""
+		var cfg0: String = cfg.call(); var fov0: float = settings.fov
+		set_setting("fov", fov0 + 1.0); check.call(cfg.call() == cfg0, "a test run never writes over your settings"); set_setting("fov", fov0, false)
 	if at.call(15.0):
 		shot.call("_7.png"); close_map(); check.call(state == "play" and not map.full, "the map closes back to the street")
 		cash = 500; action.hurt(40.0); check.call(health == 60.0, "damage lowers health (60)")
