@@ -34,7 +34,7 @@ func seen(level: int, at: Vector3, reach := 40.0) -> void:
 	if not calling.is_empty(): calling.level = maxi(calling.level, level); return
 	var best = null; var bd := reach
 	for p in action.peds:
-		if p.dead or not p.role in ["", "scene"]: continue  # (the officer has a radio: `cop` above)
+		if p.dead or not p.role in ["", "scene"] or p.get("out_t", 0.0) > 0.0 or p.get("stun", 0.0) > 0.0: continue  # (the officer has a radio: `cop` above)
 		var d: float = p.node.global_position.distance_to(at)
 		if d < bd and action.sees(p.node.global_position, at): bd = d; best = p
 	if best != null: _dial(best, level)
@@ -254,14 +254,15 @@ func _box(n: Node3D, size: Vector3, at: Vector3, col: Color) -> MeshInstance3D:
 	if scene.has("props"): scene.props.append(mi)   # (an officer out of a cruiser belongs to no scene)
 	return mi
 
-## An officer on foot: the hoodie walker's top goes near black, plus a peaked cap and POLICE across the back.
+## An officer on foot: the hoodie walker's top goes near black, in a black toque, POLICE across the back.
 func _uniform(p: Dictionary) -> void:
 	for mi in p.node.find_children("*", "MeshInstance3D", true, false):
 		for i in mi.get_surface_override_material_count():
 			var sm = mi.get_surface_override_material(i)
 			if sm is ShaderMaterial: sm.set_shader_parameter("hue", 0.62); sm.set_shader_parameter("dark", true)
-	_box(p.node, Vector3(0.24, 0.09, 0.26), Vector3(0, 1.83, 0.0), Color("#14181f")); _box(p.node, Vector3(0.2, 0.02, 0.1), Vector3(0, 1.79, 0.17), Color("#0a0c10"))
-	var l := Label3D.new(); l.text = "POLICE"; l.font = main.ui.display; l.font_size = 40; l.pixel_size = 0.004; l.position = Vector3(0, 1.38, -0.19); l.rotation.y = PI; l.double_sided = false; p.node.add_child(l)
+	var sk: Skeleton3D = p.node.find_children("*", "Skeleton3D", true, false)[0]; var at := BoneAttachment3D.new(); at.bone_name = "Spine02" if sk.find_bone("Spine02") >= 0 else sk.get_bone_name(mini(3, sk.get_bone_count() - 1)); sk.add_child(at, true)   # on the back, so it bends with them
+	var l := Label3D.new(); l.text = "POLICE"; l.font = main.ui.display; l.font_size = 64; l.outline_size = 0; l.pixel_size = 0.0014; l.double_sided = false; at.add_child(l)
+	l.global_transform = p.node.global_transform.orthonormalized() * Transform3D(Basis(Vector3.UP, PI), Vector3(0, 1.17, -0.27))
 	if scene.has("props"): scene.props.append(l)
 
 ## A bicycle: two wheels, a frame and bars.

@@ -17,26 +17,27 @@ The goal: ten minutes in downtown Vancouver stand up next to ten minutes in GTA 
 - [ ] Ben can sleep in the back of his truck: saves the game and passes the night
 - [ ] Video: no dead time stuck in the Brookswood lot, bigger HUD text, better storefronts and parked cars
 
-## Where we are (2026-12-30)
-Honest grade: GTA 3 A-, Vice City B, GTA IV C, GTA V D+, GTA VI F, close to a D in how the streets look and how people react.
+## Where we are (2026-12-31, 7.0.1)
+Honest grade: GTA 3 A, Vice City B+, GTA IV C+, GTA V D+, GTA VI F, close to a D in how the streets look and how people react.
 
 GTA VI took thousands of people about ten years. We won't match its crowd counts, its animation library or its voice cast. We can match what you notice first: light, wet streets, people who react, cars with weight, and a real city you recognise.
 
 | Area | GTA VI | Us now | Grade | Done when |
 |---|---|---|---|---|
 | Light and weather | Ray-traced light, storms, wet streets | HD renderer with contact shadows and reflections, street lamps that light the road and people, warm varied windows | D+ | Robson at night in the rain passes for a console game in a still |
-| Surfaces | Scanned everything | Drawn by math, no photos in them yet | F | Asphalt, brick, concrete, grass and roofs are all photo scans |
+| Surfaces | Scanned everything | Photo-scanned grain over drawn patterns, real leaves and bark | D- | Asphalt, brick, concrete, grass and roofs are all photo scans |
 | Map | Leonida, hand built | The real Lower Mainland, 24 towns, the real mountains, 5,000 building heights measured by the city | B- | Every downtown tower has its real height and a facade that looks like itself |
-| Crowds | 100+ people, about 1,000 animations | 32 walkers, 10 looks | F | 60+ on a busy block, 20+ looks, 8 idle scenes |
-| People react | They film you and call it in | Witnesses call it in, a cop who sees it is instant, people film and flee | C- | They talk about it, and remember you |
+| Crowds | 100+ people, about 1,000 animations | 32 walkers, 8 bodies in many colours; they keep to the sidewalk, turn corners, stop to read their phones | F | 60+ on a busy block, 20+ looks, 8 idle scenes |
+| People react | They film you and call it in | Witnesses call it in, a cop who sees it is instant, people film, flee and hit back; a driver you throw out may come for the car | C | They talk about it, and remember you |
 | A world that runs itself | Street events everywhere | Street scenes stage themselves near you | D | One every 2 to 4 minutes, 12 kinds |
 | Media | A full phone and social feed | A feed that posts what you did | D | Texts, talk radio that names what you did, selfies |
 | Characters | Scanned faces, hair, cloth | Four heroes, one set of clips, still faces | F | Blinks, mouths that move, our own run and turn set |
-| Driving | Hundreds of cars, real weight | 4 vehicles, dents, smoke, fire | D | 8+ models, body roll, handbrake slides, skid marks, wheels that turn |
-| Combat and police | Cover, wheel, ragdolls, SWAT, helicopters | 6 guns, armour, stars, roadblocks | D- | Cover, a weapon wheel, ragdolls, cops on foot that flank, a helicopter at 4 stars |
-| Story | A long voiced story | 19 missions, 4 heroes, phone calls | D+ | Real cutscenes and voices |
+| Driving | Hundreds of cars, real weight | 6 vehicles; they slide, lean, dive and leave tyre marks and smoke; doors open, people sit at the wheel | C- | 8+ models, paint that shines, bumpers and glass that come off |
+| Combat and police | Cover, wheel, ragdolls, SWAT, helicopters | 6 guns, armour, stars, roadblocks, ragdolls, eight different blows | D | Cover, a weapon wheel, ragdolls, cops on foot that flank, a helicopter at 4 stars |
+| Story | A long voiced story | 27 missions, 4 heroes who join one by one, an opening film, phone calls | C- | Real cutscenes and voices |
 | Make your own | None at launch | Write a mission in plain lines (beta) | A | Scan yourself in, share missions |
-| Interiors | Dozens, dense | 2 landmarks, 5 kinds of store | D- | 10 interiors downtown |
+| Interiors | Dozens, dense | 2 landmarks, 7 kinds of store | D- | Every shop on the map has a room (8.0) |
+| The street up close | Litter, wires, worn paint, layered shopfronts, thick hedges | Clean kerbs, big empty lots, windows that repeat, trees like cut-outs from below | F | A photo taken at knee height on a Brookswood side street has something in every square metre |
 | Loading | A console with a fast drive | About 5 s, but the first launch builds shaders | C | Under 5 s, first launch included |
 
 ## The path, in order
@@ -58,8 +59,21 @@ Each step ships when its test passes on a film from the real game. The loop take
 - [ ] Shaders built before release, so the first launch takes seconds.
 - [ ] HD on by default on strong Macs and PCs, with a switch in Settings.
 - [ ] A drive through Brookswood, filmed.
-- [ ] New trailer.
 - [ ] Unreal side by side.
+
+## How far the map goes
+Joshua's order, 2026-12-31. Each place is finished to walking height before the next one opens: every shop, every street.
+
+1. Brookswood
+2. Langley
+3. Vancouver
+4. The whole Lower Mainland
+5. British Columbia
+6. Canada
+7. North America
+8. Anywhere on Earth: pick a street and play it, up to four of you together
+
+The map is already built from open street data by script, so a new place is a new area file. What doesn't come free is the shops, the houses and the jobs, so those need a generator before step 5.
 
 ## Timeline
 Every version, shipped and planned, with a date. Dates after today (2026-12-12) assume the loop keeps its pace: 5.0 went from 3 missions to 15 in four days. One theme per major, and a major ships when a player would notice the leap in the first ten minutes. Point releases (5.1, 5.2) ship whenever a batch of fixes is green. Every release is in the [changelog](CHANGELOG.md).

@@ -296,7 +296,7 @@ func _next_ped() -> int:
 
 const CREW := [1, 2, 3]  # Pierce's people (thieves, runners): the hoodie, the bomber, the suit. Never the hi-vis worker, the grandma or the teen
 func add_ped(at: Vector2, role := "", model := -1) -> Dictionary:
-	var pick := who(CREW[randi() % CREW.size()] if role in ["thief", "runner", "snatcher"] else (1 if role == "officer" else _next_ped()))
+	var pick := who(CREW[randi() % CREW.size()] if role in ["thief", "runner", "snatcher"] else (1 if role in ["officer", "cop"] else _next_ped()))
 	if model >= 0: pick = model
 	var n: Node3D = (load(PEDS[pick]) as PackedScene).instantiate(); add_child(n); _stand_on_road(n)
 	n.global_position = Vector3(at.x, 0.0, at.y); n.scale = Vector3.ONE * randf_range(0.92, 1.06)
@@ -345,6 +345,11 @@ func see_through(m: Node3D) -> void:
 	for mi in m.find_children("*", "MeshInstance3D", true, false):
 		for i in mi.mesh.get_surface_count():
 			var bm = mi.mesh.surface_get_material(i)
+			if bm is StandardMaterial3D and bm.resource_name == "paint":   # lacquer: a dark car shows its shape by what it reflects
+				if not _panes.has(bm):
+					var coat: StandardMaterial3D = bm.duplicate(); var c := coat.albedo_color; coat.albedo_color = Color(maxf(c.r, 0.2), maxf(c.g, 0.205), maxf(c.b, 0.22)) if c.v < 0.2 else c
+					coat.metallic = 0.0; coat.metallic_specular = 0.8; coat.clearcoat_enabled = true; coat.clearcoat = 1.0; coat.clearcoat_roughness = 0.06; coat.rim_enabled = true; coat.rim = 0.3; coat.rim_tint = 0.3; _panes[bm] = coat
+				mi.set_surface_override_material(i, _panes[bm]); continue
 			if not bm is StandardMaterial3D or not SEEN.has(bm.resource_name): continue
 			if bm.resource_name.begins_with("glass") and bm.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED: continue
 			if not _panes.has(bm):
@@ -539,7 +544,7 @@ func _walk(dt: float) -> void:
 		if p.get("react_t", 0.0) > 0.0:
 			p.react_t -= dt
 			if p.react_t <= 0.0:  # done filming or running: walk on
-				phone_out(n, false)
+				phone_out(n, false); p["reading"] = false
 				p.speed = 1.2 + randf() * 0.4
 				if p.anim and p.anim.has_animation("Casual_Walk"): p.anim.play("Casual_Walk")
 		if not car and not entering: _bump(p, n)
@@ -564,7 +569,7 @@ func _walk(dt: float) -> void:
 ## then stop to read the phone.
 func _keep_left(p: Dictionary, n: Node3D, cur: Vector2) -> void:
 	if randf() < 0.012:
-		p["react_t"] = randf_range(3.0, 8.0); p.speed = 0.0; phone_out(n, true)
+		p["react_t"] = randf_range(3.0, 8.0); p["reading"] = true; p.speed = 0.0; phone_out(n, true)
 		if p.anim and p.anim.has_animation("Idle"): p.anim.play("Idle", 0.3)
 		return
 	var c: float = city.road_dist(cur, 9.0) - city.half_width(cur)
@@ -642,6 +647,7 @@ func _in_road(q: Vector2) -> bool:
 ## A car bearing down on them: they dive out of its line, each to their own side, so a crowd scatters. Under 1 s of
 ## warning, so at speed you can still clip the slow ones.
 const DODGE_WARN := 0.9
+func car_going() -> Vector3: return Vector3(-sin(car_h), 0.0, -cos(car_h)) * car_v + Vector3(cos(car_h), 0.0, -sin(car_h)) * car_side   # over the ground: a slide counts
 func _dodge(p: Dictionary, n: Node3D, dt: float) -> bool:
 	if p.get("dodge_t", 0.0) > 0.0:
 		p.dodge_t -= dt
@@ -653,11 +659,13 @@ func _dodge(p: Dictionary, n: Node3D, dt: float) -> bool:
 			n.global_position.y = 0.0
 			if p.anim and p.anim.has_animation("Casual_Walk"): p.anim.play("Casual_Walk")
 		return true
-	if car == null or absf(car_v) < 4.0: return false
-	var fwd := Vector3(-sin(car_h), 0.0, -cos(car_h)) * signf(car_v)
+	if car == null: return false
+	var going := car_going(); var fast := going.length()
+	if fast < 4.0: return false
+	var fwd := going / fast
 	var rel: Vector3 = n.global_position - car.global_position; rel.y = 0.0
 	var ahead := rel.dot(fwd); var side := rel - fwd * ahead
-	if ahead < 0.0 or ahead > absf(car_v) * DODGE_WARN + 4.0 or side.length() > 2.4: return false
+	if ahead < 0.0 or ahead > fast * DODGE_WARN + 4.0 or side.length() > 2.4: return false
 	var away: Vector3 = side.normalized() if side.length() > 0.05 else fwd.cross(Vector3.UP)
 	p["dodge"] = away; p["dodge_t"] = 0.6; n.rotation.y = atan2(away.x, away.z)
 	if p.anim and p.anim.has_animation("Run_02"): p.anim.get_animation("Run_02").loop_mode = Animation.LOOP_LINEAR; p.anim.play("Run_02", 0.05)
@@ -878,9 +886,10 @@ func _epilogue() -> void:
 func react(at: Vector3, radius: float, scare: float) -> void:
 	folk.scare(at, radius)
 	for o in peds:
-		if o.dead or o.role != "" or o.get("react_t", 0.0) > 0.0: continue
+		if o.dead or o.role != "" or (o.get("react_t", 0.0) > 0.0 and not o.get("reading", false)): continue
 		var d: Vector3 = o.node.global_position - at; d.y = 0.0
 		if d.length() > radius: continue
+		if o.get("reading", false): o.reading = false; o.react_t = 0.01; phone_out(o.node, false)   # looks up from the phone
 		var r := randf()
 		if r < 0.55 * scare:  # run away
 			o.dir = Vector2(d.x, d.z).normalized(); o.speed = 4.5; o.react_t = 6.0
@@ -898,7 +907,7 @@ func phone_out(n: Node3D, on: bool) -> void:
 	var ph: MeshInstance3D = n.get_node_or_null("Phone")
 	if ph == null:
 		if not on: return
-		ph = MeshInstance3D.new(); ph.name = "Phone"; var pb := BoxMesh.new(); pb.size = Vector3(0.075, 0.15, 0.01)
+		ph = MeshInstance3D.new(); ph.name = "Phone"; ph.set_meta("kit", true); var pb := BoxMesh.new(); pb.size = Vector3(0.075, 0.15, 0.01)
 		var pm := StandardMaterial3D.new(); pm.albedo_color = Color("#111318"); pm.emission_enabled = true; pm.emission = Color("#9cc8ff"); pm.emission_energy_multiplier = 0.6; pb.material = pm
 		ph.mesh = pb; ph.position = Vector3(0.0, 1.48, 0.32); n.add_child(ph)
 	ph.visible = on
@@ -1040,11 +1049,12 @@ func _blast(at: Vector3) -> void:
 	if main.shops: main.shops.blast(at)  # gas pumps go up too
 
 func _tracer(a: Vector3, b: Vector3) -> void:
-	var m := MeshInstance3D.new(); var bx := BoxMesh.new(); var len := a.distance_to(b)
-	bx.size = Vector3(0.03, 0.03, len); var mat := StandardMaterial3D.new(); mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var m := MeshInstance3D.new(); var bx := BoxMesh.new(); var len := a.distance_to(b); if len < 0.5: return
+	var streak := minf(len, 4.0); var go := (b - a) / len   # a short streak that flies, not a rod from the gun to the wall
+	bx.size = Vector3(0.014, 0.014, streak); var mat := StandardMaterial3D.new(); mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.albedo_color = Color(1.0, 0.86, 0.5, 0.9); mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; bx.material = mat; m.mesh = bx
-	add_child(m); m.global_position = (a + b) * 0.5; m.look_at(b, Vector3.UP)
-	var tw := create_tween(); tw.tween_property(mat, "albedo_color:a", 0.0, 0.09); tw.tween_callback(m.queue_free)
+	add_child(m); m.global_position = a + go * streak * 0.5; m.look_at(b + go, Vector3.UP if absf(go.y) < 0.99 else Vector3.RIGHT)
+	var tw := create_tween(); tw.tween_property(m, "global_position", b - go * streak * 0.5, clampf(len / 400.0, 0.03, 0.12)); tw.tween_callback(m.queue_free)
 
 # --- cars ---------------------------------------------------------------------------------
 
@@ -1210,7 +1220,7 @@ func _yank(h: Node3D, c: Node3D) -> void:
 		if life != lives or not is_instance_valid(c): break
 		var dt := get_physics_process_delta_time(); t += dt; hang -= 0.28 * dt
 		Driver.door(c, self, maxf(0.002, smoothstep(0.0, 0.3, t)))
-		if tries and t > 0.3: banner = "PULL!\nHammer E"; banner_t = 0.2
+		if tries and t > 0.3: banner = "PULL!\n" + ("Tap CAR, fast" if main.touch else main.pad.names("Hammer {Y}") if main.pad and main.pad.on else "Hammer E"); banner_t = 0.2
 		var tug := sin(t * 17.0) * 0.05 if t > 0.3 else 0.0
 		if arms: arms.active = true; arms.hold = [at + Vector3(0, 0.35, 0) + ahead * 0.14 + left * (0.2 + tug), at + Vector3(0, 0.3, 0) - ahead * 0.14 + left * (0.2 + tug)]
 		if is_instance_valid(seat): seat.transform = Transform3D(from.basis, from.origin + Vector3(-0.06 - tug, 0, 0))
@@ -1232,7 +1242,7 @@ func _let_go(c: Node3D, thrown := false) -> void:
 	n.global_position = c.global_position + left * (e.x + (1.5 if thrown else 1.0)) + c.global_transform.basis.z.normalized() * (0.9 if thrown else 0.0); n.global_position.y = 0.0
 	n.rotation.y = atan2(-left.x, -left.z); n.visible = true; n.reset_physics_interpolation()
 	if not thrown: p.out_t = 0.01; return
-	p.out_t = randf_range(1.8, 3.0); p.speed = 0.0; p["hurled"] = randf() < 0.4
+	p.out_t = randf_range(1.8, 3.0); p.speed = 0.0; p["hurled"] = randf() < 0.4; p["robbed"] = c.get_instance_id()
 	p["doll"] = Ragdoll.drop(n, left * 2.2, 0.9, city); _gun_sound("punch")
 
 ## The climb in, or out: the key poses in driver.gd, played at a brisk pace. A boat has no door.
@@ -1269,8 +1279,8 @@ func _break_in() -> void:
 static func turn_rate(v: float) -> float: return minf(1.9 * minf(absf(v) / 6.0, 1.0), 18.0 / maxf(absf(v), 1.0))
 
 ## A trunk or a pole in front of the car (`way`: where it's heading): how far off its middle, or INF.
-func _post(at: Vector2, way: Vector2) -> float:
-	var e: Vector3 = D.half(car)
+func _post(at: Vector2, way: Vector2, flank := false) -> float:
+	var e: Vector3 = D.half(car); if flank: e = Vector3(e.z, e.y, e.x)
 	for q: Vector2 in main.props.posts_near(at):
 		var a := (q - at).dot(way); var l := (q - at).dot(way.orthogonal())
 		if a > 0.0 and a < e.z + 0.15 and absf(l) < e.x + 0.1: return l
@@ -1303,7 +1313,7 @@ func _drive(dt: float) -> void:
 		car_v = going.dot(fwd); car_side = move_toward(going.dot(Vector2(cos(car_h), -sin(car_h))), 0.0, grip(hand) * dt)
 	var cur := Vector2(car.global_position.x, car.global_position.z)
 	var out := Vector2(cos(car_h), -sin(car_h)); var nxt := cur + (fwd * car_v + out * car_side) * dt
-	if absf(car_side) > 0.5 and city.blocked(nxt + out * signf(car_side) * 1.2):  # its flank meets a wall
+	if absf(car_side) > 0.5 and (city.blocked(nxt + out * signf(car_side) * 1.2) or _post(nxt, out * signf(car_side), true) != INF):  # its flank meets a wall, a tree or a pole
 		if absf(car_side) > 5.0: D.hit(car, car.global_position + Vector3(out.x, 0.7, out.y) * signf(car_side), -Vector3(out.x, 0, out.y) * signf(car_side), absf(car_side)); D.crunch(car.global_position, absf(car_side))
 		car_side *= -0.25; nxt = cur + fwd * car_v * dt
 	var sp := absf(car_v); var dir3 := Vector3(fwd.x, 0, fwd.y) * signf(car_v)
@@ -1347,10 +1357,10 @@ func _drive(dt: float) -> void:
 	if nxt == cur: car_side = 0.0
 	car.global_position = Vector3(nxt.x, 0.0, nxt.y); car.rotation.y = car_h
 	if not boat: tyres.tick(car, car_v, car_side, st * turn_rate(car_v), hand or (thr != 0.0 and signf(thr) != signf(car_v) and absf(car_v) > 9.0), maxf(main.rain, main.snow), dt)
-	for p in peds:  # run them over
-		if not p.dead and absf(car_v) > 4.0 and p.node.global_position.distance_to(car.global_position) < 2.2:
-			var cf := Vector3(-sin(car_h), 0.0, -cos(car_h)) * signf(car_v)
-			kill(p, car.global_position, cf * absf(car_v) * 0.75 + Vector3(0, absf(car_v) * 0.35, 0) if absf(car_v) > 9.0 else Vector3.ZERO)
+	var over := car_going(); var fast := over.length()
+	for p in peds:  # run them over, nose first or sideways
+		if not p.dead and fast > 4.0 and p.node.global_position.distance_to(car.global_position) < 2.2:
+			kill(p, car.global_position, over * 0.75 + Vector3(0, fast * 0.35, 0) if fast > 9.0 else Vector3.ZERO)
 	h.global_position = car.global_position + Vector3(0, 0.2, 0)
 	h.speed_kick = minf(absf(car_v) * 0.45, 14.0)
 	h.drive_car = car; h.drive_st = st; h.drive_v = car_v  # the chase camera follows in player._process, every frame

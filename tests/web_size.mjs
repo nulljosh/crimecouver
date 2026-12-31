@@ -13,12 +13,13 @@ const size = {
   'late: the rest of downtown': br(file('maps/downtown.json'), 5).length,
   'late: street': file('street.pck').length, 'late: heroes': file('heroes.pck').length, 'late: art': file('art.pck').length, 'late: music': file('music.pck').length };
 console.table(Object.fromEntries(Object.entries(size).map(([k, v]) => [k, `${(v / MB).toFixed(2)} MB`])));
+// The rest went from 24 to 38 MB in 7.0.1: real recorded songs instead of generated loops, and nobody waits for them.
 // 21 MB since 6.1.0: real mountains, leaf textures and the new art and font came in. Trim before raising again.
 const shared = size.engine + size['engine script'] + size['first pack'], late = Object.keys(size).filter((k) => k.startsWith('late')).reduce((n, k) => n + size[k], 0);
 let bad = false;
 const check = (n, max, what) => { const ok = n <= max * MB; console.log(`${ok ? 'PASS' : 'FAIL'} ${what}: ${(n / MB).toFixed(1)} MB (budget ${max} MB)`); bad ||= !ok; };
 check(shared + size['start map (desktop)'], 21, 'desktop, to be in the street');
 check(shared + size['start map (phone)'], 21, 'phone, to be in the street');
-check(late, 24, 'the rest, fetched while you play');
+check(late, 38, 'the rest, fetched while you play');
 for (const f of ['index.pck', 'index.wasm.br', 'street.pck', 'heroes.pck', 'art.pck', 'music.pck']) if (file(f).length > 24 * MB) { console.log(`FAIL ${f} is over Cloudflare's 25 MB a file`); bad = true; }
 process.exit(bad ? 1 : 0);

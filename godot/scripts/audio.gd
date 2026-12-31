@@ -1,7 +1,7 @@
 extends Node
 ## Sound: the title theme over loading, opening and title; the rain-and-traffic bed and gulls in the city;
 ## footsteps paced from the player's speed; UI hover and click. Three buses (Master, Music, SFX) driven by Settings.
-## Every sound is synthesized by tools/make_audio.py (original, CC0, see assets/audio/CREDITS.txt).
+## The songs are Joshua's own (tools/make_songs.sh); every other sound is synthesized by tools/make_audio.py. See assets/audio/CREDITS.txt.
 ## QA never plays out loud: a --qa run is muted unless it is recording a movie (--write-movie mixes to the file only).
 
 const DIR := "res://assets/audio/"
@@ -18,15 +18,15 @@ var click: AudioStream
 var _stride := 0.0
 var _gull_in := 6.0
 var _scene := ""
-var score := {}  # original GTA-style score (tools/make_music.py): cruise, mission, chase_1..3 stems, all looping in sync
+var score := {}  # mission and chase: a song each (tools/make_songs.sh)
 
-## The car radio: twelve original stations from tools/make_radio.py (radio_00.ogg..radio_11.ogg), same order.
+## The car radio: twelve stations, a song each (tools/make_songs.sh: radio_00.ogg..radio_11.ogg, same order).
 ## , and . tune down and up through them and OFF. A station keeps "broadcasting" while you're away: tuning in
 ## starts it where the clock says it is, so the songs don't restart every time you get in a car.
-const RADIO := [["88.1 RAIN FM", "Lo-fi beats"], ["91.7 SEAWALL", "Synthwave"], ["94.5 THE PATTULLO", "Deep house"],
-	["96.9 GRANVILLE STRIP", "Drum and bass"], ["99.3 FALSE CREEK", "Ambient"], ["101.1 EXPO LINE", "Techno"],
-	["103.5 KITS BEACH", "Reggae"], ["105.7 GASTOWN JAZZ", "Jazz"], ["107.3 NORTH SHORE ROCK", "Rock"],
-	["100.5 FRASER FUNK", "Funk"], ["93.3 NIGHT MARKET", "Chiptune"], ["89.9 RENT DUE", "Trap"]]
+const RADIO := [["88.1 RAIN FM", "Laundry on a Sunday"], ["91.7 SEAWALL", "Still Blinking Twelve"], ["94.5 THE PATTULLO", "Everybody Carried That Fridge"],
+	["96.9 GRANVILLE STRIP", "Payphone at Two"], ["99.3 FALSE CREEK", "Winter Tires"], ["101.1 EXPO LINE", "Keys to the Valet"],
+	["103.5 KITS BEACH", "Leave the Porch Light"], ["105.7 GASTOWN JAZZ", "Blue Hour, Fourth Floor"], ["107.3 NORTH SHORE ROCK", "Weathervane"],
+	["100.5 FRASER FUNK", "Who's Got the Broom"], ["93.3 NIGHT MARKET", "Bathtub in the Canal"], ["89.9 RENT DUE", "Ferris Wheel, 4 A.M."]]
 var radio: AudioStreamPlayer
 var station := 0      # -1 is off; saved in settings as "radio"
 var _tuned := -2      # what's actually playing (-2 nothing yet)
@@ -81,10 +81,10 @@ func _ready() -> void:
 
 ## The score and the radio's tuning noise. The browser build fetches the music after you're in the street and asks again (web.gd).
 func tune_in() -> void:
-	if score.is_empty() and ResourceLoader.exists(DIR + "music_cruise.ogg"):
-		for k in ["cruise", "mission", "chase_1", "chase_2", "chase_3"]:
+	if score.is_empty() and ResourceLoader.exists(DIR + "music_chase.ogg"):
+		for k in ["mission", "chase"]:
 			var st: AudioStreamOggVorbis = load(DIR + "music_%s.ogg" % k); st.loop = true
-			score[k] = _player(st, "Music", -80.0); score[k].play()  # the chase stems start together so they stay locked
+			score[k] = _player(st, "Music", -80.0)
 	if ResourceLoader.exists(DIR + "radio_tune.ogg"): tune_snd = load(DIR + "radio_tune.ogg")
 	if _in_car: _tuned = -2; _tune()
 
@@ -123,29 +123,25 @@ func _process(dt: float) -> void:
 		_in_car = false; _tuned = -2; radio.stop()
 	_score(dt, scene)
 
-## Which cue plays: wanted stars bring in the chase stems one by one (1, 2, 3+ stars); otherwise a mission's tension
-## loop, or the cruise loop in a car. On foot with nothing going on, just the city. Pause ducks it, menus mute it.
+## One song at a time. Stars bring the chase in from its first bar, louder with each one; a job has its own; in a car with
+## neither, it's the radio. On foot with nothing going on, just the city. Pause ducks it, menus mute it.
 func _score(dt: float, scene: String) -> void:
-	var want := {"cruise": -80.0, "mission": -80.0, "chase_1": -80.0, "chase_2": -80.0, "chase_3": -80.0}
+	var want := {"mission": -80.0, "chase": -80.0}
 	var a = main.action
 	if scene != "menu" and a != null:
-		var w: int = a.wanted
-		if w > 0:
-			want.chase_1 = -2.0
-			if w >= 2: want.chase_2 = -5.0
-			if w >= 3: want.chase_3 = -5.0
-		elif not a.mission.is_empty() and not a.mission.get("passed", false): want.mission = -9.0
-		elif a.car != null: want.cruise = -9.0
-		var on: bool = a.car != null and station >= 0 and radio.stream != null
-		if on and w == 0: want.cruise = -80.0; want.mission = -80.0  # the radio is the music
-		var rw := (-15.0 if w > 0 else -6.0) if on else -80.0  # a chase still brings its stems, the radio ducks under them
-		if scene == "pause": rw -= 12.0
-		radio.volume_db = move_toward(radio.volume_db, rw, dt * 40.0)
+		var w: int = a.wanted; var on: bool = a.car != null and station >= 0 and radio.stream != null
+		if w > 0: want.chase = [-9.0, -6.0, -3.0][mini(w, 3) - 1]
+		elif not on and not a.mission.is_empty() and not a.mission.get("passed", false): want.mission = -9.0
+		var rw := -6.0 if on and w == 0 else -80.0
 		if scene == "pause":
+			rw -= 12.0
 			for k in want: want[k] -= 12.0
+		radio.volume_db = move_toward(radio.volume_db, rw, dt * 40.0)
 	for k in score:
 		var p: AudioStreamPlayer = score[k]
-		p.volume_db = move_toward(p.volume_db, want[k], dt * (40.0 if want[k] > p.volume_db else 18.0))
+		if want[k] > -60.0 and p.volume_db < -79.0: p.volume_db = -30.0; p.play()  # comes in on its first bar
+		elif want[k] < -60.0 and p.volume_db < -79.0: p.stop()
+		p.volume_db = move_toward(p.volume_db, want[k], dt * (90.0 if want[k] > p.volume_db else 18.0))
 
 func _city(dt: float) -> void:
 	var p: CharacterBody3D = main.player

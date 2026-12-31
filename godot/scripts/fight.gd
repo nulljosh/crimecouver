@@ -128,6 +128,13 @@ func on() -> bool:
 func _physics_process(dt: float) -> void:
 	dodge_t = maxf(0.0, dodge_t - dt); counter_t = maxf(0.0, counter_t - dt)
 
+## Back on their feet without their car: that's a phone call. True when they (or a witness) made it.
+func _report(p: Dictionary) -> bool:
+	if not p.has("robbed"): return false
+	p.erase("robbed")
+	if A.wanted == 0: A.folk.seen(1, p.node.global_position)
+	return p.get("calling", false)
+
 ## One person's side of it. True while the fight has hold of them.
 func tick(p: Dictionary, n: Node3D, dt: float) -> bool:
 	if p.get("out_t", 0.0) > 0.0:
@@ -144,13 +151,18 @@ func tick(p: Dictionary, n: Node3D, dt: float) -> bool:
 	if p.get("stun", 0.0) > 0.0: p.stun -= dt; return true
 	if p.has("scared"):
 		if p.scared:   # legs it, once
-			p.scared = false; p.speed = 4.6; p["react_t"] = 7.0
+			p.scared = false
+			if _report(p): return false
+			p.speed = 4.6; p["react_t"] = 7.0
 			if p.anim and p.anim.has_animation("Run_02"): p.anim.get_animation("Run_02").loop_mode = Animation.LOOP_LINEAR; p.anim.play("Run_02", 0.15)
 		return false
 	if not p.has("fight"): return false
 	p.fight -= dt; var h: Node3D = A.hero(); var d: Vector3 = h.global_position - n.global_position; d.y = 0.0; var l := d.length()
-	if p.fight <= 0.0 or l > 16.0 or A.car or A.dying:   # had enough
+	var theirs: bool = A.car != null and p.get("robbed", 0) == A.car.get_instance_id() and absf(A.car_v) < 7.0   # their own car, still in reach: they go for you through the window
+	var reach := REACH + (0.7 if theirs else 0.0)
+	if p.fight <= 0.0 or l > 16.0 or (A.car and not theirs) or A.dying:   # had enough
 		p.erase("fight"); p.erase("wind"); p.speed = 1.3
+		if _report(p): return false
 		if p.anim and p.anim.has_animation("Casual_Walk"): p.anim.play("Casual_Walk", 0.2)
 		return false
 	n.rotation.y = lerp_angle(n.rotation.y, atan2(d.x, d.z), minf(1.0, 10.0 * dt))
@@ -158,8 +170,8 @@ func tick(p: Dictionary, n: Node3D, dt: float) -> bool:
 		p.wind -= dt
 		if p.wind <= 0.0: p.erase("wind"); _theirs(p, d, l)
 		return true
-	if l > REACH + 0.25:
-		var to := n.global_position + d / l * minf(3.2 * dt, l - REACH)
+	if l > reach + 0.25:
+		var to := n.global_position + d / l * minf(3.2 * dt, l - reach)
 		if not A.city.blocked(Vector2(to.x, to.z)): n.global_position = to
 		if p.anim and p.anim.has_animation("Run_02") and p.anim.current_animation != "Run_02": p.anim.play("Run_02", 0.15)
 		return true
@@ -175,6 +187,6 @@ func _wind(p: Dictionary) -> void:
 	if arms: arms.t = -0.35
 
 func _theirs(p: Dictionary, d: Vector3, l: float) -> void:
-	if dodge_t > 0.0 or l > REACH + 0.6: return
+	if dodge_t > 0.0 or l > REACH + (1.3 if A.car else 0.6): return
 	taken += 1; _feel(A.hero().global_position + Vector3(0, 1.5, 0), false); A.hurt(BLOW)
-	_slide(A.hero(), A.hero().global_position + d / maxf(l, 0.01) * 0.3, 0.12)
+	if not A.car: _slide(A.hero(), A.hero().global_position + d / maxf(l, 0.01) * 0.3, 0.12)

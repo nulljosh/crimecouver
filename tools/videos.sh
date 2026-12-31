@@ -12,10 +12,12 @@ ffmpeg -hide_banner -filters 2>/dev/null | grep -q ' drawtext ' || { echo "this 
 
 if [ "$W" = ship ]; then
   cd "$R" || exit 1; tag=$(date +%Y%m%d%H%M)
+  [ -f "$O/trailer.mp4" ] || [ -f "$O/letsplay/letsplay.mp4" ] || { echo "nothing cut for $V yet: run tools/videos.sh first"; exit 1; }
+  new=; [ -f "$O/trailer.mp4" ] && new="trailer\\.mp4|trailer-poster\\.jpg"; [ -f "$O/letsplay/letsplay.mp4" ] && new="${new:+$new|}letsplay\\.mp4|letsplay\\.jpg"
   [ -f "$O/trailer.mp4" ] && { cp "$O/trailer.mp4" site/trailer.mp4; ffmpeg -v error -y -ss 5.5 -i site/trailer.mp4 -frames:v 1 -vf scale=1280:-2 -q:v 3 site/img/trailer-poster.jpg </dev/null; }
   [ -f "$O/letsplay/letsplay.mp4" ] && { cp "$O/letsplay/letsplay.mp4" site/film/; cp "$O/letsplay/letsplay.jpg" site/img/; }
   for f in site/trailer.mp4 site/film/letsplay.mp4; do [ "$(stat -f %z "$f")" -lt 25000000 ] || { echo "$f is over Cloudflare's 25 MB"; exit 1; }; done
-  sed -i '' -E "s/(trailer\.mp4|trailer-poster\.jpg|letsplay\.mp4|letsplay\.jpg)\?v=[0-9a-z]+/\1?v=$tag/g" site/index.html
+  sed -i '' -E "s/($new)\?v=[0-9a-z]+/\1?v=$tag/g" site/index.html
   exec sh tools/web_deploy.sh
 fi
 
@@ -38,20 +40,24 @@ PY
 ) || exit 1
 
 if [ ! -d "$O/game" ]; then   # its own copy: the project can be worked on while this films
-  mkdir -p "$O/game" && rsync -a --exclude .godot --exclude 'joshua_clothes*' "$R/godot" "$O/game/" && godot --headless --path "$O/game/godot" --import > "$O/import.log" 2>&1
+  rm -rf "$O/game.part"; mkdir -p "$O/game.part"
+  rsync -a --exclude .godot --exclude 'joshua_clothes*' "$R/godot" "$O/game.part/" && godot --headless --path "$O/game.part/godot" --import > "$O/import.log" 2>&1 && mv "$O/game.part" "$O/game" || { echo "couldn't set up the game copy: $O/import.log"; exit 1; }
 fi
-n=0; all=$(echo "$takes" | wc -l | tr -d ' ')
+n=0; broken=; all=$(echo "$takes" | wc -l | tr -d ' ')
 while IFS='|' read -r name args fps engine; do
   n=$((n + 1)); [ -f "$O/$name.mp4" ] && { echo "$n/$all $name: have it"; continue; }
   while pgrep -f 'godot --print-fps' >/dev/null; do sleep 30; done   # somebody is playing
   [ "$(df -g /System/Volumes/Data | awk 'NR==2{print $4}')" -ge 4 ] || { echo "STOP: the disk is nearly full"; exit 1; }
-  [ "$args" = - ] && args=; [ "$engine" = - ] && engine=; t0=$(date +%s); rm -f "$O/$name.avi"
-  ( sleep 2700; pkill -f "write-movie $O/$name.avi" ) >/dev/null 2>&1 & guard=$!
+  [ "$args" = - ] && args=; [ "$engine" = - ] && engine=; t0=$(date +%s); rm -f "$O/$name".{avi,late,log,err}   # Godot adds to an old log, and an old mark is the wrong moment
+  ( sleep 2700; touch "$O/$name.late"; pkill -f "write-movie $O/$name.avi" ) >/dev/null 2>&1 & guard=$!
   open -g -j -n -W -a /Applications/Godot.app --stdout "$O/$name.log" --stderr "$O/$name.err" --args $engine --path "$O/game/godot" --position 20000,20000 --resolution 1280x720 --fixed-fps "$fps" --write-movie "$O/$name.avi" -- --qa "$O/$name" $args </dev/null
   pkill -P $guard 2>/dev/null; kill $guard 2>/dev/null
+  wrong=$(cat "$O/$name.log" "$O/$name.err" | grep -cE '^FAIL|SCRIPT ERROR'); [ -f "$O/$name.late" ] && wrong="ran past 45 min,$wrong"
+  [ "$wrong" = 0 ] || { broken="$broken $name"; echo "$n/$all $name: BROKEN ($wrong), not kept: $O/$name.log"; rm -f "$O/$name.avi" "$O/$name.wav"; continue; }
   ffmpeg -v error -y -i "$O/$name.avi" -c:v libx264 -preset veryfast -pix_fmt yuv420p -crf 20 -c:a aac -b:a 160k -movflags +faststart "$O/$name.part.mp4" </dev/null && mv "$O/$name.part.mp4" "$O/$name.mp4"
-  rm -f "$O/$name.avi" "$O/$name.wav"; echo "$n/$all $name: $((($(date +%s) - t0) / 60)) min, $(cat "$O/$name.log" "$O/$name.err" | grep -c 'SCRIPT ERROR') errors, $(grep -c '^FAIL' "$O/$name.log") fails"
+  rm -f "$O/$name.avi" "$O/$name.wav"; echo "$n/$all $name: $((($(date +%s) - t0) / 60)) min"
 done <<< "$takes"
+[ -z "$broken" ] || { echo "film these again before cutting:$broken"; exit 1; }
 
 cd "$R" || exit 1; bad=0
 for w in $names; do

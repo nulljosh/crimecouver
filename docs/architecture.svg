@@ -23,7 +23,7 @@
 <g font-size="13" fill="#111" text-anchor="middle">
 <text x="110" y="107" font-weight="600">OpenStreetMap</text><text x="110" y="124" fill="#555">25 towns, roads, shops</text>
 <text x="110" y="197" font-weight="600">Higgsfield + Meshy</text><text x="110" y="214" fill="#555">heroes, walkers, art</text>
-<text x="110" y="287" font-weight="600">ffmpeg synth + score</text><text x="110" y="304" fill="#555">guns, engines, music</text>
+<text x="110" y="287" font-weight="600">songs + ffmpeg synth</text><text x="110" y="304" fill="#555">guns, engines, music</text>
 <text x="335" y="107" font-weight="600">tools/osm.py</text><text x="335" y="124" fill="#555">godot/data/*.json</text>
 <text x="335" y="197" font-weight="600">godot/assets</text><text x="335" y="214" fill="#555">rigged GLBs, 24 bones</text>
 <text x="335" y="287" font-weight="600">godot/assets/audio</text><text x="335" y="304" fill="#555">ogg loops and hits</text>
