@@ -54,6 +54,11 @@ jobs:
               - { name: card-Dad, args: "--demo --as Brian --portrait --closeup --hour 17.5", timeout: 40 }
               - { name: card-Ben, args: "--demo --as Ben --portrait --closeup --hour 17.5", timeout: 40 }
               - { name: card-Sarah, args: "--demo --as Sarah --portrait --closeup --hour 17.5", timeout: 40 }
+              - { name: q-city, args: "--area downtown --demo --as Joshua --drive-to kits,metrotown,newwest,surrey --glitches", fps: 10, speed: 8, timeout: 240 }  # QA: drive the Lower Mainland in five runs, noting glitches
+              - { name: q-north, args: "--area downtown --demo --as Joshua --drive-to lonsdale,ambleside,horseshoebay,squamish,whistler --glitches", fps: 10, speed: 8, timeout: 240 }
+              - { name: q-east, args: "--area downtown --demo --as Joshua --drive-to portmoody,mapleridge,mission,harrison --glitches", fps: 10, speed: 8, timeout: 240 }
+              - { name: q-valley, args: "--area brookswood --demo --as Brian --drive-to langley,walnutgrove,fortlangley,abbotsford,chilliwack --glitches", fps: 10, speed: 8, timeout: 240 }
+              - { name: q-south, args: "--area brookswood --demo --as Brian --drive-to cloverdale,whiterock,blaine,ladner,steveston --glitches", fps: 10, speed: 8, timeout: 240 }
               - { name: flyover, args: "--demo --flyover" }  # from here to the drive: the trailer's takes, no HUD, moving cameras (tools/make_trailer.py)
               - { name: Joshua, args: "--demo --as Joshua --nohud --cine --hour 16.5" }
               - { name: Brian, args: "--demo --as Brian --nohud --cine --hour 17" }

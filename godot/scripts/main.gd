@@ -81,6 +81,8 @@ func _ready() -> void:
 	if i >= 0 and i + 1 < args.size(): qa = args[i + 1]; SAVE = "user://qa_save.json"; DirAccess.remove_absolute(SAVE); HANDOFF = "user://qa_handoff.json"
 	if qa != "": seed(hash(" ".join(args)))  # QA plays one fixed world per command line (traffic, parked cars, people): a failure replays the same way
 	demo = "--demo" in args
+	if "--glitches" in args:
+		var gl: Node = preload("res://scripts/glitch.gd").new(); gl.main = self; add_child(gl)
 	if qa == "": settings.merge(drop_wrong(read_json(CFG), settings), true)  # tests and filmed takes run on the defaults: a muted game made a silent film
 	var desktop: bool = not (OS.has_feature("web") or OS.has_feature("mobile"))
 	if desktop: fs_default(settings)
@@ -1400,6 +1402,10 @@ func _qa_runner(check: Callable) -> void:
 	hs.queue_free()
 	var pf: CPUParticles3D = action.D._parts(Color.WHITE, 1.0, 1, 1.0)
 	check.call(pf.mesh.material.billboard_keep_scale, "an unborn smoke puff is invisible, not a black ball"); pf.free()
+	var gl: Node = preload("res://scripts/glitch.gd").new(); gl.main = self
+	var sunk: Node3D = action.add_car(action.here() + Vector2(8, 0), Vector2(0, 1)); sunk.global_position.y = -3.0
+	check.call(gl.scan().any(func(s: String): return s.begins_with("sunk")), "the glitch logger sees a car under the road")
+	action.cars.erase(sunk); sunk.queue_free(); gl.free()
 	var in0: Node3D = A.car; A.car = null; var ride: Node3D = texts().park()
 	check.call(ride != null and ride.get_meta("kind", "") == HEROES[who].get("ride", ride.get_meta("kind", "")) and ride.get_meta("mine", "") == who and Vector2(ride.global_position.x, ride.global_position.z).distance_to(A.here()) < 40.0, "texting a buddy leaves your own car nearby and marks it on the map")
 	if ride: A.cars.erase(ride); ride.queue_free()
