@@ -25,6 +25,7 @@ func show_rows() -> void:
 	box.offset_right = -40.0; box.offset_bottom = -40.0
 	var v := VBoxContainer.new(); v.add_theme_constant_override("separation", 12); box.add_child(v)
 	v.add_child(main.ui._label("MESSAGES", 20, Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT))
+	for f in main.action.folk.feed.slice(0, 3): v.add_child(main.ui._post(f[0], f[1], 340.0))  # what people are posting about you
 	for i in texts.size(): v.add_child(main.ui._label("%d   %s" % [i + 1, texts[i][0]], 18, Color("#ffd23f") if i == row else Color(1, 1, 1, 0.8), HORIZONTAL_ALIGNMENT_LEFT))
 
 func move(by: int) -> void: row = posmod(row + by, texts.size()); show_rows()

@@ -29,6 +29,8 @@ var inv := false            # invert look up/down
 var base_fov := 70.0
 var arm_len := ARM          # camera distance on foot (settings, mouse wheel)
 var look_t := 99.0          # seconds since the mouse last moved the camera
+var arms_busy := false
+var pulling := false        # both hands on somebody (action._yank)
 var punch_t := 0.0
 var jumped := false
 var aiming := false         # right mouse, Q, or any shot: over the shoulder, tighter view, he faces where you look
@@ -339,7 +341,7 @@ func _ground_feet(k: float) -> void:
 	var m := _skel_in_model(); var lowest := INF
 	for i in feet: lowest = minf(lowest, (m * skel.get_bone_global_pose(i)).origin.y)
 	lift = lerpf(lift, clampf(sole - lowest, -0.6, 0.6), k)
-	model.position.y = lift
+	model.position.y = lift + (0.07 if global_position.y < 0.05 else 0.0)  # out on the street: see action.CURB
 
 var arm_fix: SkeletonModifier3D
 func _arm_fix() -> void:
@@ -509,6 +511,7 @@ func _process(dt: float) -> void:
 		arm_fix.influence = move_toward(arm_fix.influence, 1.0 if plain else 0.0, 7.0 * dt)
 	if aimer and is_instance_valid(aimer):
 		if aiming: aimer.aim_dir = -cam.global_transform.basis.z
+		if gun and arms_busy != (punch_t > 0.0 or pulling): arms_busy = not arms_busy; gun.visible = not arms_busy  # empty hands for a fist fight or a car door
 		aimer.influence = move_toward(aimer.influence, 1.0 if (shoot_t > 0.0 or aiming) else 0.0, 7.0 * dt)
 
 ## Road midpoints make bad places to stand: step sideways off the centreline onto the sidewalk.

@@ -42,6 +42,7 @@ static func drop(n: Node3D, vel: Vector3, hit: float, town: Node) -> SkeletonMod
 			if sk.find_bone(name) >= 0: doll._bone[k] = sk.find_bone(name); break
 		if not doll._bone.has(k): doll.free(); return null
 	for a in n.find_children("*", "AnimationPlayer", true, false): a.pause()
+	for c in n.get_children(): if c.has_meta("kit"): c.queue_free()  # it hung in the air where they had stood
 	doll.city = town
 	doll._start(sk, vel, hit)
 	sk.add_child(doll)

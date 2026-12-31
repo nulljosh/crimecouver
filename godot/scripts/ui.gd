@@ -445,6 +445,22 @@ func intro() -> void:
 	_intro.tween_interval(1.8)
 	_intro.tween_callback(main.show_title)
 
+## A film, full screen, then `then`. Any key skips it.
+var _film_then := Callable()
+func film(path: String, then: Callable) -> void:
+	mode = "film"; _film_then = then; var root := _blank(); var s := _size()
+	var bg := ColorRect.new(); bg.color = Color.BLACK; bg.set_anchors_preset(Control.PRESET_FULL_RECT); root.add_child(bg)
+	var box := AspectRatioContainer.new(); box.ratio = 16.0 / 9.0; box.set_anchors_preset(Control.PRESET_FULL_RECT); root.add_child(box)
+	var v := VideoStreamPlayer.new(); v.stream = load(path); v.expand = true; v.mouse_filter = Control.MOUSE_FILTER_IGNORE; box.add_child(v)
+	var skip := _label("Tap to skip" if main.touch != null else "Press any key to skip", 13, FOG, HORIZONTAL_ALIGNMENT_RIGHT); skip.position = Vector2(s.x - 240, 14); skip.size.x = 220; root.add_child(skip)
+	for c in [bg, box, skip]: c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var vp := get_viewport(); vp.disable_3d = true; root.tree_exiting.connect(func(): vp.disable_3d = false)
+	v.finished.connect(_film_over); v.play()
+
+func _film_over() -> void:
+	if mode != "film": return
+	mode = ""; clear(); _film_then.call()
+
 ## Title: one picture, full screen, changing every few seconds. The wordmark and the menu stand on the shadow down the left
 ## (below the picture on a phone held upright). Along the bottom, the tip strip.
 func title(continue_text: String) -> void:
@@ -507,9 +523,6 @@ func pause() -> void:
 	b.add_child(_button("Your missions (beta)", func(): main.maker.page(pause)))
 	b.add_child(_button("Settings", func(): settings(pause)))
 	b.add_child(_button("Quit to title", main.to_title))
-	if main.action and not main.action.folk.feed.is_empty():  # what people are saying about you
-		v.add_child(_caps("THE FEED", 13, Color("#9aa3ad")))
-		for f in main.action.folk.feed.slice(0, 2 if _size().y < 600.0 else 4): var fc := CenterContainer.new(); fc.add_child(_post(f[0], f[1], minf(420.0, _size().x - 48.0))); v.add_child(fc)
 	_focus_first(b)
 
 func settings(back: Callable, first := "GRAPHICS") -> void:
@@ -649,7 +662,7 @@ func settings_tab(tab: String) -> void:
 			toggle.call("Play online (others see you)", "online")
 			slider.call("Camera shake", "shake", 0.0, 1.5, 0.1)
 			g.add_child(_label("Tutorial", 18, PAPER, HORIZONTAL_ALIGNMENT_LEFT))
-			var tb := _button("Show it again", func(): main.set_setting("tutorial_done", false); say("The tutorial runs on your next new game")); tb.custom_minimum_size = Vector2(200, 36); g.add_child(tb)
+			var tb := _button("Show it again", func(): main.set_setting("taught", false); say("The tutorial runs on your next new game")); tb.custom_minimum_size = Vector2(200, 36); g.add_child(tb)
 		"NEW GAME":
 			g.add_child(_label("All three slots are used. Pick one to replace.", 18, Color("#ffd23f"), HORIZONTAL_ALIGNMENT_LEFT)); g.add_child(Control.new()); g.add_child(Control.new()); g.add_child(Control.new())
 			for i in main.SLOTS:
@@ -668,7 +681,8 @@ func settings_tab(tab: String) -> void:
 
 func _unhandled_input(e: InputEvent) -> void:
 	var key: bool = (e is InputEventKey and e.pressed and not e.echo) or (e is InputEventMouseButton and e.pressed) or ((e is InputEventScreenTouch or e is InputEventJoypadButton) and e.pressed)
-	if mode == "intro" and key:
+	if mode == "film" and key: _film_over(); get_viewport().set_input_as_handled()
+	elif mode == "intro" and key:
 		if _intro: _intro.kill()
 		main.show_title(); get_viewport().set_input_as_handled()
 	elif (mode.begins_with("settings_") or mode == "credits") and e.is_action_pressed("ui_cancel"):

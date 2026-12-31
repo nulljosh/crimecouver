@@ -23,6 +23,7 @@ var tut := -1       # first-run tutorial step, -1 when it isn't running
 var carry_guns := {}  # owned guns waiting to be restored by _start (from a handoff or a save)
 var carry_weapon := "pistol"
 var tut_t := 0.0
+var tut_on := false   # this card is up (it waits until its moment)
 var tut_from := Vector3.ZERO
 const CFG := "user://settings.json"
 
@@ -43,7 +44,7 @@ var who := "Joshua"
 var spots := {}
 var hero_areas := {}  # which town each hero is in (their spot is in that town's coordinates)
 var settings := {"sens": 1.0, "view": 1800.0, "shadows": true, "fullscreen": false, "master": 0.8, "music": 0.7, "sfx": 0.8, "inv": false, "fov": 70.0, "cam": 4.2, "minimap": true,
-	"quality": 1, "scale": 0.0, "aa": 2, "fps": 0, "vsync": true, "showfps": false, "shake": 1.0, "assist": true, "rumble": true, "hud": true, "mute_bg": true, "engine": 0.8, "radio": 0, "tutorial_done": false, "live_weather": true, "online": false}
+	"quality": 1, "scale": 0.0, "aa": 2, "fps": 0, "vsync": true, "showfps": false, "shake": 1.0, "assist": true, "rumble": true, "hud": true, "mute_bg": true, "engine": 0.8, "radio": 0, "taught": false, "live_weather": true, "online": false}
 ## Graphics presets: render scale (0 = auto), anti-aliasing, shadows, view distance.
 const QUALITY := [{"scale": 0.67, "aa": 1, "shadows": false, "view": 1000.0}, {"scale": 0.0, "aa": 2, "shadows": true, "view": 1800.0}, {"scale": 1.0, "aa": 3, "shadows": true, "view": 2800.0}]
 var view_now := 1800.0  # the view distance in use: settings.view, or less while a browser build is still stepping up (web.gd)
@@ -388,6 +389,7 @@ func show_title() -> void:
 	if player: player.visible = false; _freeze(true)
 	ui.title(_save_summary())
 
+const FILM := "res://assets/intro.ogv"  # cut by tools/make_intro.py; the browser build leaves it out
 func new_game() -> void:
 	if qa == "" and not Engine.has_meta("vv_newslot"):  # a new game takes the first empty slot (or the oldest when all three are used)
 		var pick := -1
@@ -395,9 +397,10 @@ func new_game() -> void:
 			if slot_info(i).is_empty(): pick = i; break
 		if pick < 0: ui.settings(show_title, "NEW GAME"); return  # all three used: the player picks which one to replace
 		use_slot(pick); Engine.set_meta("vv_newslot", true)
-		if not settings.get("tutorial_done", false): Engine.set_meta("vv_tutorial", true)
+		if not settings.get("taught", false): Engine.set_meta("vv_tutorial", true)
 	var first := area if qa != "" else ("brookswood" if areas.has("brookswood") else home_area())  # Joshua starts at home (a scripted run: where --area put him)
 	if area != first and not areas.is_empty() and qa == "": _reload_to({"area": first, "fresh": true}); return  # (QA can start anywhere with --area)
+	if qa == "" and not has_meta("filmed") and ResourceLoader.exists(FILM): set_meta("filmed", true); state = "film"; ui.film(FILM, new_game); return  # the story so far, once per new game
 	hero_areas.clear(); for h in HEROES: hero_areas[h] = first if h == "Joshua" else home_area()
 	spots.clear()
 	for h in HEROES:  # someone in another town keeps their own address for when it loads
@@ -419,6 +422,7 @@ func continue_game() -> void:
 	if hero_areas.get(who, area) != area or (web and web.far(spots.get(who, Vector2.ZERO))): _reload_to({"area": hero_areas.get(who, area), "resume": true}, false); return
 	if web: web.fresh = false; await web.ready_for(who, false)
 	_start()
+	if qa == "" and not settings.get("taught", false) and action.done.size() < HOME_JOBS: tutorial_start()
 
 func _start() -> void:
 	_dusk(false)
@@ -447,7 +451,7 @@ func _start() -> void:
 	_grab()
 
 func pause_game() -> void:
-	ui.street_hud(action.wanted, action.objective(), "", "")  # no mission banner over the pause menu
+	ui.street_hud(0, "", "", "")  # nothing from the street over the pause menu
 	state = "pause"; _freeze(true); Input.mouse_mode = Input.MOUSE_MODE_VISIBLE; ui.pause()
 
 ## The big map: M in the street, or Map in the pause menu. Time stops while you read it.
@@ -483,7 +487,7 @@ func to_title() -> void:
 	show_title()
 
 func quit_game() -> void:
-	if player and state != "title": save_game()
+	if player and not state in ["title", "film"]: save_game()
 	get_tree().quit()
 
 func _freeze(on: bool) -> void:
@@ -492,8 +496,15 @@ func _freeze(on: bool) -> void:
 	if player.anim: player.anim.speed_scale = 0.0 if on else 1.0
 
 ## Tab order: Joshua, Dad, Ben, Sarah, back to Joshua.
-const UNLOCK := {"Joshua": 0, "Ben": 3, "Brian": 6, "Sarah": 9}  # jobs passed before each one joins (Mom later)
-func joined(h: String) -> bool: return h == who or (action != null and action.done.size() >= int(UNLOCK.get(h, 0)))
+## The story: three jobs in Brookswood teach the game, then Brookswood is open to drive around. Two jobs downtown and Ben
+## joins, then Dad, then Sarah, three apart. The whole map is open from the first minute: what holds you back out there is
+## money. Prices climb with the town, Brookswood cheapest, downtown five times that.
+const DEAR := {"brookswood": 1.0, "downtown": 5.0, "ambleside": 5.0, "lonsdale": 4.0, "metrotown": 3.5, "newwest": 2.5}
+func dear(price: int, town := "") -> int: return price if qa != "" and town == "" else int(round(price * float(DEAR.get(area if town == "" else town, 1.5))))  # (the checks count in Brookswood prices)
+const HOME_JOBS := 3
+const UNLOCK := {"Joshua": 0, "Ben": 5, "Brian": 8, "Sarah": 11}  # jobs passed before each one joins (Mom later)
+func joined(h: String) -> bool: return h == who or (action != null and (action.done.size() >= int(UNLOCK.get(h, 0)) or action.done.any(func(id): return action.MISSIONS.get(id, {}).get("hero", "") == h)))  # (an older save keeps who it had)
+func story_done() -> bool: return action.MISSIONS.keys().all(func(id): return id in action.done)
 func unlocked(h: String) -> bool: return qa != "" or joined(h)
 
 func texts() -> Node:
@@ -530,6 +541,12 @@ func _next_contact() -> void:
 ## A job just passed: say so when it brings someone in.
 func job_done() -> void:
 	_next_contact()
+	if qa == "" and (action.done.size() == HOME_JOBS or story_done()):
+		await get_tree().create_timer(7.0).timeout
+		if story_done(): action._say("THAT'S EVERYONE'S STORY", "The city is yours. Buy all of it.")
+		else:
+			action._say("BROOKSWOOD IS YOURS", "Go anywhere. The next job is downtown, and nothing there is cheap.")
+			if area == "brookswood" and gps_town == "": gps_town = "downtown"
 	for h in UNLOCK:
 		if qa != "" or int(UNLOCK[h]) == 0 or int(UNLOCK[h]) != action.done.size(): continue
 		await get_tree().create_timer(7.0).timeout
@@ -676,7 +693,7 @@ func save_to(i: int) -> void:
 ## New game into a chosen slot (when all three are used), replacing what was there.
 func new_in(i: int) -> void:
 	use_slot(i); Engine.set_meta("vv_newslot", true)
-	if not settings.get("tutorial_done", false): Engine.set_meta("vv_tutorial", true)
+	if not settings.get("taught", false): Engine.set_meta("vv_tutorial", true)
 	ui.clear(); new_game()
 
 ## Load slot i from the title or Settings > Saves.
@@ -784,31 +801,38 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and settings.get("mute_bg", true) and qa == "": AudioServer.set_bus_mute(0, true)
 	elif what == NOTIFICATION_APPLICATION_FOCUS_IN and qa == "" and not (web and web.asleep): AudioServer.set_bus_mute(0, false)
 
-## First-run tutorial: six short cards, each done when you do the thing (or after a while, so nobody gets stuck).
+## The lessons, one card at a time through the first three jobs: walking and driving in the first, the map and the police in
+## the second, a gun in the third. A card waits until it is needed (_tutorial) and goes when you have done the thing, or after a while.
 const TUTORIAL := [
 	["WALK", "W A S D to walk, Shift to run. Running uses stamina, the yellow bar."],
-	["LOOK AND SHOOT", "Move the mouse to look. Hold right-click or Q to aim, click or F to shoot."],
+	["TALK", "Someone near you has a job. Walk up to the name over their head and press E."],
 	["GET A CAR", "Walk up to a car and press E. Press E again to get out."],
 	["DRIVE", "W and S for gas and brake, A and D to steer. , and . change the radio station."],
 	["THE MAP", "M opens the map: drag to move, scroll to zoom, click to set a waypoint."],
+	["THE COPS", "Stars mean they are after you. Get out of their sight and stay there until the stars go."],
+	["LOOK AND SHOOT", "Move the mouse to look. Hold right-click or Q to aim, click or F to shoot."],
 	["STAY ALIVE", "Blue rings are guns, green rings are food. Tab switches hero, Esc pauses. Welcome to Vancouver."]]
 
-## The same six steps on a phone or tablet, naming touch.gd's stick and buttons instead of keys.
+## The same steps on a phone or tablet, naming touch.gd's stick and buttons instead of keys.
 const TUTORIAL_TOUCH := [
 	["WALK", "Push the left stick to walk, hold RUN to sprint. Running uses stamina, the yellow bar."],
-	["LOOK AND SHOOT", "Drag on the right to look. Tap AIM to raise your gun, FIRE to shoot."],
+	["TALK", "Someone near you has a job. Walk up to the name over their head and tap CAR."],
 	["GET A CAR", "Walk up to a car and tap CAR. Tap CAR again to get out."],
 	["DRIVE", "Push the stick up for gas, down to brake, left and right to steer. Hold RUN to go faster."],
 	["THE MAP", "Tap MAP to open it: drag to move, tap to set a waypoint, CLOSE to go back."],
+	["THE COPS", "Stars mean they are after you. Get out of their sight and stay there until the stars go."],
+	["LOOK AND SHOOT", "Drag on the right to look. Tap AIM to raise your gun, FIRE to shoot."],
 	["STAY ALIVE", "Blue rings are guns, green rings are food. SWAP switches hero, II pauses. Welcome to Vancouver."]]
 
 ## And on a controller.
 const TUTORIAL_PAD := [
 	["WALK", "Left stick to walk, click L3 to sprint. Sprinting uses stamina, the yellow bar."],
-	["LOOK AND SHOOT", "Right stick to look. Hold {LT} to aim, {RT} to shoot. {LB} changes guns, {X} punches."],
+	["TALK", "Someone near you has a job. Walk up to the name over their head and press {Y}."],
 	["GET A CAR", "Walk up to a car and press {Y}. Press {Y} again to get out."],
 	["DRIVE", "{RT} for gas, {LT} to brake, left stick to steer, {A} for the handbrake."],
 	["THE MAP", "{View} opens the map: left stick to move, {LT} and {RT} to zoom, {A} sets a waypoint."],
+	["THE COPS", "Stars mean they are after you. Get out of their sight and stay there until the stars go."],
+	["LOOK AND SHOOT", "Right stick to look. Hold {LT} to aim, {RT} to shoot. {LB} changes guns, {X} punches."],
 	["STAY ALIVE", "Blue rings are guns, green rings are food. Hold right on the D-pad to switch hero. {Menu} pauses. Welcome to Vancouver."]]
 
 func tutorial_cards() -> Array:
@@ -817,30 +841,35 @@ func tutorial_cards() -> Array:
 
 ## He picked up the controller, or went back to the keys: everything on screen that names a button changes with him.
 func pad_changed() -> void:
-	if tut >= 0 and tut < TUTORIAL.size(): ui.tutorial(tutorial_cards()[tut], tut, TUTORIAL.size())
+	if tut >= 0 and tut_on: ui.tutorial(tutorial_cards()[tut], tut, TUTORIAL.size())
 	if shops: shops.pad_mark(pad.row)
 	if ui.settings_on == "CONTROLS" and String(ui.mode).begins_with("settings_"): ui.settings_tab.call_deferred("CONTROLS")
 
 func tutorial_start() -> void:
-	tut = 0; tut_t = 0.0; tut_from = player.global_position if player else Vector3.ZERO; ui.tutorial(tutorial_cards()[0], 0, TUTORIAL.size())
+	tut = [0, 4, 6][mini(action.done.size(), 2)]; tut_t = 0.0; tut_on = false; tut_from = player.global_position if player else Vector3.ZERO  # carry on a save where its jobs left off
 
 func tutorial_done() -> void:
-	tut = -1; ui.tutorial([], 0, 0); set_setting("tutorial_done", true)
+	tut = -1; ui.tutorial([], 0, 0); set_setting("taught", true)
 
 func _tutorial(dt: float) -> void:
+	var jobs: int = action.done.size()
+	if not tut_on:
+		if not [true, not action.contact.is_empty(), not action.mission.is_empty(), action.car != null, jobs >= 1, action.wanted > 0, action.step().get("type", "") == "kill", jobs >= HOME_JOBS][tut]: return
+		tut_on = true; tut_t = 0.0; ui.tutorial(tutorial_cards()[tut], tut, TUTORIAL.size())
 	tut_t += dt
 	var ok := false
 	match tut:
-		0: ok = player.global_position.distance_to(tut_from) > 12.0
-		1: ok = player.aiming
+		0: ok = player.global_position.distance_to(tut_from) > 6.0
+		1: ok = not action.mission.is_empty()
 		2: ok = action.car != null
 		3: ok = action.car != null and absf(action.car_v) > 8.0
 		4: ok = state == "map"
-		5: ok = tut_t > 7.0
+		5: ok = action.wanted == 0
+		6: ok = player.aiming and tut_t > 2.0
+		7: ok = tut_t > 9.0
 	if ok or tut_t > 25.0:
-		tut += 1; tut_t = 0.0
-		if tut >= TUTORIAL.size(): tutorial_done(); return
-		ui.tutorial(tutorial_cards()[tut], tut, TUTORIAL.size())
+		tut += 1; tut_on = false; ui.tutorial([], 0, 0)
+		if tut >= TUTORIAL.size(): tutorial_done()
 
 # --- per frame -------------------------------------------------------------------
 
@@ -1435,13 +1464,14 @@ func _qa_runner(check: Callable) -> void:
 		A.mission = was; player.global_position = here_was
 	var keep: Dictionary = A.mission; A.mission = {}; A.offer("genius_bar")  # (the job under test carries on after)
 	check.call(not A.contact.is_empty() and A.contact.name in A.objective(), "a job waits with a person to talk to (%s)" % A.objective())
+	var room: float = A.here().distance_to(A.contact.at); check.call(room > 5.0 and room < 40.0, "they wait beside you, not inside you (%.1f m away)" % room)
 	A.talk()
 	check.call(A.mission.get("id", "") == "genius_bar" and A.contact.is_empty(), "talking to them starts it")
 	A.end_mission(); A.mission = keep
 	var d1: Array = A.done.duplicate(); A.done = ["no_pay_no_door", "sliding_doors", "smart_garage"]
 	check.call(A.next_for("Ben") == "door_hangers", "Ben's fourth job comes after Smart Garage (%s)" % A.next_for("Ben"))
 	var home_jobs: Array = A.MISSIONS.keys().filter(func(k): return A.MISSIONS[k].get("town", "") == "brookswood")
-	check.call(home_jobs.size() == UNLOCK.Ben and not A.next_for("Joshua") in home_jobs, "three Brookswood jobs open the story, and only out there (%d)" % home_jobs.size())
+	check.call(home_jobs.size() == HOME_JOBS and not A.next_for("Joshua") in home_jobs, "three Brookswood jobs open the story, and only out there (%d)" % home_jobs.size())
 	A.done = []; check.call(A.next_for("Sarah") == "guest_wifi", "Sarah's story starts with Guest Wi-Fi (%s)" % A.next_for("Sarah"))
 	A.done = d1
 	A._mission(0.6); check.call(A.mission.step == 0 and A.objective() == "Hold the spot  1s", "hold counts down in the objective (%s)" % A.objective())
@@ -1582,7 +1612,9 @@ func _qa_signals(check: Callable) -> void:
 	for i in 900: T._step(c, 1.0 / 30.0)  # 30 s: long approaches run 150 m (the clock is held, so it stays red)
 	var gap: float = (1.0 - c.t) * g.get_point_position(c.a).distance_to(jp) if c.b == pick[1] else -1.0
 	check.call(c.b == pick[1] and gap > 7.0 and gap < 13.0 and c.v < 0.5, "traffic stops at a red light (%.1f m short of the junction, %d signal poles)" % [gap, props.signals])
+	var way := PackedVector2Array([jp - d * 45.0, jp]); var red: float = T.red_on(way, 0, jp - d * 40.0, 10.0)
 	A.clock = fposmod((1.0 if ax == 0 else 13.0) - off, 24.0) + 240.0  # green
+	check.call(red > 25.0 and red < 35.0 and T.red_on(way, 0, jp - d * 40.0, 10.0) == INF, "auto drive sees the same light (stop in %.0f m), and goes on green" % red)
 	for i in 300: T._step(c, 1.0 / 30.0)
 	check.call(not (c.a == pick[0] and c.b == pick[1]), "and drives on when it turns green")
 	A.clock = c0; T.clear()
@@ -1776,7 +1808,7 @@ func _qa_pad(check: Callable) -> void:
 	var bare: Array = ["run", "jump", "reload", "use", "look_back", "map", "ui_accept", "ui_cancel"].filter(func(a): return not held.call(a))
 	check.call(bare.is_empty() and not pad.on, "every action has a controller button, and keys are named until he touches one (missing: %s)" % str(bare))
 	var keys_say: String = pad.prompt("Steal a car (E)"); pad._switch(true)
-	check.call(keys_say == "Steal a car (E)" and pad.prompt("Steal a car (E)") == "Steal a car (%s)" % pad.glyph("Y") and pad.glyph("RT") in tutorial_cards()[1][1] and ui.controls_rows()[0][1] == "Left stick", "touching the controller changes the prompts, tutorial and controls page to its buttons")
+	check.call(keys_say == "Steal a car (E)" and pad.prompt("Steal a car (E)") == "Steal a car (%s)" % pad.glyph("Y") and pad.glyph("RT") in tutorial_cards()[6][1] and ui.controls_rows()[0][1] == "Left stick", "touching the controller changes the prompts, tutorial and controls page to its buttons")
 	var A := action; var car0 = A.car; var yaw0: float = player.yaw; var pitch0: float = player.pitch; var N := Vector2.ZERO
 	A.car = null; pad.tick(0.1, Vector2(0.5, -1), Vector2(1, 0), 1.0, 1.0, false)
 	check.call(Input.get_action_strength("forward") > 0.9 and absf(Input.get_action_strength("right") - 0.5) < 0.01 and Input.is_action_pressed("shoot") and player.pad_aim and player.yaw < yaw0 - 0.1, "on foot the sticks walk and look, the triggers aim and shoot")
@@ -1794,8 +1826,35 @@ func _qa_pad(check: Callable) -> void:
 	pad.button(JOY_BUTTON_DPAD_RIGHT); var held_right: bool = pad.partner and picking != "" and picking != who; picking = who; var up_ev := InputEventJoypadButton.new(); up_ev.button_index = JOY_BUTTON_DPAD_RIGHT; pad._input(up_ev)
 	check.call(sp1 and not pad.sprint and held_right and not pad.partner, "L3 toggles the sprint, and D-pad right opens the hero wheel only while it is held")
 	var was_done: Array = action.done; var was_who := who; who = "Joshua"; action.done = []; var early := joined("Ben") or joined("Brian")
-	action.done = ["a", "b", "c"]; var later := joined("Ben") and not joined("Brian"); action.done = was_done; who = was_who
-	check.call(not early and later, "heroes join as jobs get done: Ben after three, Dad after six")
+	action.done = ["a", "b", "c", "d", "e"]; var later: bool = joined("Ben") and not joined("Brian")
+	action.done = action.MISSIONS.keys(); var whole: bool = story_done() and joined("Sarah"); action.done = was_done; who = was_who
+	check.call(not early and later and whole and dear(100, "downtown") == 500 and dear(100, "brookswood") == 100, "heroes join one by one as jobs get done, and downtown costs more than home")
+	var spots := 0; var bad := 0   # nobody is put down on the road, in a wall or on the strip between two halves of a street
+	for q: Vector2 in city.road_points_near(action.here(), 260.0):
+		var ws: Vector2 = action.walk_spot(q)
+		if ws == Vector2.INF: continue
+		spots += 1; var o2: Vector2 = (ws - q).normalized()
+		if city.in_road(ws) or city.blocked(ws): bad += 1
+		else:
+			for k in range(1, 12):
+				if city.blocked(ws + o2 * k): break
+				if city.in_road(ws + o2 * k): bad += 1; break
+	check.call(spots > 10 and bad == 0, "people are put on real sidewalks, never the median (%d spots, %d bad)" % [spots, bad])
+	var Arms: Script = load("res://scripts/arms.gd"); var reach := []
+	for k in Arms.BLOWS: reach.append(Arms.path(k, 0.42).z)
+	var threw := {}; for i in 40: action.fists._throw(player, player.model, player.turn, player.anim, action.fists.OPEN + action.fists.FINISH); threw[action.fists.thrown] = true
+	check.call(reach.min() > 0.4 and threw.size() == 8, "eight different blows, and each one reaches (%d thrown, shortest %.2f m)" % [threw.size(), reach.min()])
+	# the lessons: each card waits for its moment, and all eight come up in order across the first three jobs
+	var L: Node3D = action; var ls_job: Dictionary = L.mission; var ls_who: Dictionary = L.contact; var ls_car: Node3D = L.car; var ls_stars: int = L.wanted; var ls_state := state; var ls_up := []; var early_up := false
+	var ls_note := func() -> void: _tutorial(0.01); if tut_on: ls_up.append(tut)
+	L.done = []; L.mission = {}; L.contact = {}; L.car = null; L.wanted = 0; tutorial_start(); ls_note.call(); tut_from = Vector3(1e4, 0, 0); _tutorial(0.01)
+	_tutorial(0.01); early_up = tut_on; L.contact = {"id": "x", "name": "Mom", "at": Vector2.ZERO, "node": null}; ls_note.call()
+	L.mission = {"step": 0, "def": {"steps": [{"type": "kill"}]}}; _tutorial(0.01); ls_note.call()
+	var ride := Node3D.new(); L.car = ride; _tutorial(0.01); ls_note.call(); L.car_v = 12.0; _tutorial(0.01); L.car_v = 0.0; L.car = null; ride.free()
+	L.done = ["a"]; ls_note.call(); state = "map"; _tutorial(0.01); state = ls_state; L.wanted = 1; ls_note.call(); L.wanted = 0; _tutorial(0.01)
+	L.done = ["a", "b"]; ls_note.call(); _tutorial(30.0); L.done = ["a", "b", "c"]; ls_note.call()
+	check.call(ls_up == range(TUTORIAL.size()) and not early_up, "the eight lessons come up in order, each when it is needed %s" % str(ls_up))
+	tut = -1; tut_on = false; ui.tutorial([], 0, 0); L.done = was_done; L.mission = ls_job; L.contact = ls_who; L.car = ls_car; L.wanted = ls_stars
 	check.call(player.anim.has_animation("Hop") and player.map.jump == "Hop", "the jump starts at the push off and lets the physics do the lifting")
 	check.call(player.anim.has_animation("Stand") and player.map.idle == "Stand", "standing still is a stand, not the boxer's guard")
 	var heard := {}
@@ -1811,7 +1870,7 @@ func _qa_pad(check: Callable) -> void:
 	if shops:
 		var open0: bool = shops.open; var cash0 := cash; var bag: Dictionary = A.owned.duplicate(); cash = 9999; shops.open = true; shops._show(); pad.tick(0.0, N, N, 0.0, 0.0, false)
 		var n: int = shops.pad_rows().size(); pad.button(JOY_BUTTON_DPAD_DOWN); pad.button(JOY_BUTTON_A)
-		check.call(n >= 6 and pad.row == 1 and cash == 9999 - int(shops.GOODS[1][1]) and A.owned.has(shops.GOODS[1][0]), "at a counter the D-pad picks a row and A buys it (%d rows, row %d, $%d left)" % [n, pad.row, cash])
+		check.call(n >= 6 and pad.row == 1 and cash == 9999 - dear(shops.GOODS[1][1]) and A.owned.has(shops.GOODS[1][0]), "at a counter the D-pad picks a row and A buys it (%d rows, row %d, $%d left)" % [n, pad.row, cash])
 		shops.open = open0; cash = cash0; A.owned = bag; shops._show()
 	var turned: Array = []; var share: Array = []
 	for kind in ["sedan", "taxi", "van", "truck", "golf", "lightning"]:
@@ -2095,6 +2154,16 @@ func _qa_shore(check: Callable) -> void:
 	else: check.call(false, "a tree to drive into")
 	c.set_meta("wheel", 0.0); A.car_v = 15.0; A.auto.steer = 1.0; var h0: float = A.car_h; A._drive(1.0 / 60.0)
 	check.call(absf(angle_difference(h0, A.car_h)) * 60.0 < 0.2 * A.turn_rate(15.0), "the wheel turns, it doesn't snap")
+	# the slide: held round a bend it stays on its line, on the handbrake the back steps out, leaves marks, and grips again
+	var road: Vector2 = city.open_spot(Vector2(120.0, -60.0)); var slid: Callable = func(hand: bool) -> float:
+		c.global_position = Vector3(road.x, 0, road.y); A.car_h = 0.0; A.car_v = 17.0; A.car_side = 0.0; c.set_meta("wheel", 1.0); A.auto.throttle = 1.0; A.auto.steer = 1.0; A.auto.hand = hand
+		var most := 0.0
+		for i in 30: A._drive(1.0 / 60.0); most = maxf(most, absf(A.car_side))
+		return most
+	var laid: int = A.tyres.made; var held: float = slid.call(false); var let_go: float = slid.call(true); var marked: int = A.tyres.made - laid
+	A.auto.hand = false; A.auto.steer = 0.0; for i in 90: A._drive(1.0 / 60.0)
+	check.call(held < 0.5 and let_go > 3.0 and marked > 4 and absf(A.car_side) < 0.1, "a bend holds the road (%.1f m/s sideways), the handbrake lets the back out (%.1f), leaves %d tyre marks, and it grips again" % [held, let_go, marked])
+	A.auto.erase("hand"); A.car_side = 0.0
 	A.auto.erase("throttle"); A.auto.erase("steer")
 	check.call(not swam and gone > 1.0 and gone < 20.0, "the shore stops a car: no driving on water (%.1f m, then the edge)" % gone)
 	if A.car: A.use(true)
@@ -2776,7 +2845,8 @@ func _edge(dt: float) -> void:
 		for a in areas:
 			if a == "corridor": continue
 			var deep := 400.0 if a == handoff.get("from", "") and arrived_t < 40.0 else 150.0  # just left it: only go back in if you really drive in
-			if _inside(from_latlon(ll, a), a, deep): _handoff(a, ll); return
+			if _inside(from_latlon(ll, a), a, deep):
+				_handoff(a, ll); return
 	elif areas.has("corridor") and not _inside(p, area, 40.0):
 		if OS.has_feature("web"):  # Brookswood only in a browser: the town's edge is the end of the map
 			action.car_v = -action.car_v * 0.3; action._say("END OF THE MAP", "Get the app for the whole Lower Mainland."); return

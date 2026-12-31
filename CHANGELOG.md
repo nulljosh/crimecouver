@@ -2,6 +2,27 @@
 
 All the releases, newest first. Every version is tagged on GitHub with builds attached.
 
+## 7.0.0
+
+- A new game opens on a short film about who everyone is. Any key skips it.
+- The first three jobs, at home in Brookswood, teach you the game: walking and driving, then the map and the police, then a gun. Each tip shows up when you need it.
+- Two jobs downtown and Ben joins, then Dad, then Sarah.
+- The whole map is open from the start. Money is what holds you back: everything costs more the closer you get to downtown.
+- Eight different blows instead of one: jab, cross, hooks, body shot, uppercut, overhand and a kick. People throw them back.
+- Taking a car means dragging the driver out. Some hold on, so hammer E. Then they run, or come at you to get it back.
+- People walk on the sidewalk, follow the street, turn corners and stop to check their phones. Nobody strolls down the median.
+- Dad, Sarah and Joshua hand out their own jobs. It used to be the same woman in a yellow coat every time.
+- Clothes on the street really change colour now, nobody looks dipped in ink, and you meet everyone once before you see anyone twice.
+- Shoes stand on the road, not in it.
+- Map pins are round with a little picture on each, and the big map has a key.
+- Brookswood, corrected by a local: Vape Street, McDonald's, the brewery, Bosley's and Presto Cleaners are where they belong, the closed shops are gone, the made-up gas station is gone, and the Belmont Centre has its flats.
+- The feed moved from the pause menu to your phone.
+- Guns and clothes are sold inside, by a person behind a counter, not from a list at the kerb.
+- Fixed: Mom could be standing inside you when a job started.
+- Your car slides. The handbrake kicks the back out, rain and snow cut your grip, and you leave tyre marks and smoke.
+- The body leans in a turn and dives when you brake.
+- Auto drive stops at red lights and waits its turn in the queue.
+
 ## 6.2.0
 
 - Real physics for hard crashes: hit a car at about 90 km/h or more and it leaves the ground, rolls, bounces off buildings and stops where it lands. On its wheels you can still drive it; on its roof it burns.
