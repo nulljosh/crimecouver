@@ -3,7 +3,7 @@ config_version=5
 
 [application]
 
-config/version="6.2.0"
+config/version="7.0.0"
 config/name="Crimecouver"
 ; The game was Vancouver Vice until 6.0. Saves stay in the folder they were always in, or the new name would lose them.
 config/use_custom_user_dir=true

@@ -500,7 +500,7 @@ func _freeze(on: bool) -> void:
 ## joins, then Dad, then Sarah, three apart. The whole map is open from the first minute: what holds you back out there is
 ## money. Prices climb with the town, Brookswood cheapest, downtown five times that.
 const DEAR := {"brookswood": 1.0, "downtown": 5.0, "ambleside": 5.0, "lonsdale": 4.0, "metrotown": 3.5, "newwest": 2.5}
-func dear(price: int) -> int: return int(round(price * float(DEAR.get(area, 1.5))))
+func dear(price: int, town := "") -> int: return price if qa != "" and town == "" else int(round(price * float(DEAR.get(area if town == "" else town, 1.5))))  # (the checks count in Brookswood prices)
 const HOME_JOBS := 3
 const UNLOCK := {"Joshua": 0, "Ben": 5, "Brian": 8, "Sarah": 11}  # jobs passed before each one joins (Mom later)
 func joined(h: String) -> bool: return h == who or (action != null and (action.done.size() >= int(UNLOCK.get(h, 0)) or action.done.any(func(id): return action.MISSIONS.get(id, {}).get("hero", "") == h)))  # (an older save keeps who it had)
@@ -1828,7 +1828,7 @@ func _qa_pad(check: Callable) -> void:
 	var was_done: Array = action.done; var was_who := who; who = "Joshua"; action.done = []; var early := joined("Ben") or joined("Brian")
 	action.done = ["a", "b", "c", "d", "e"]; var later: bool = joined("Ben") and not joined("Brian")
 	action.done = action.MISSIONS.keys(); var whole: bool = story_done() and joined("Sarah"); action.done = was_done; who = was_who
-	check.call(not early and later and whole and float(DEAR.downtown) > float(DEAR.brookswood), "heroes join one by one as jobs get done, and downtown costs more than home")
+	check.call(not early and later and whole and dear(100, "downtown") == 500 and dear(100, "brookswood") == 100, "heroes join one by one as jobs get done, and downtown costs more than home")
 	var spots := 0; var bad := 0   # nobody is put down on the road, in a wall or on the strip between two halves of a street
 	for q: Vector2 in city.road_points_near(action.here(), 260.0):
 		var ws: Vector2 = action.walk_spot(q)

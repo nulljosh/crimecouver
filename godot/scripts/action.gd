@@ -245,6 +245,7 @@ func _dress(n: Node3D, hue: float, top: String) -> void:
 ## (it's Vancouver), backpacks, tote bags and coffee cups. All plain meshes on the walker, no extra rig.
 const KIT_COLS := ["#1d2a3a", "#7a1f2b", "#2f4f3a", "#d9b44a", "#3a3a3f", "#c45a2c", "#5b6f8f", "#e8e4dc"]
 func _kit(n: Node3D) -> void:
+	var had := n.get_child_count()
 	var h := randf_range(0.9, 1.1); var w := randf_range(0.9, 1.15)
 	n.scale = Vector3(w, h, w) * n.scale.x
 	var col := Color(KIT_COLS[randi() % KIT_COLS.size()])
@@ -266,6 +267,7 @@ func _kit(n: Node3D) -> void:
 		var cup := CylinderMesh.new(); cup.top_radius = 0.042; cup.bottom_radius = 0.034; cup.height = 0.14; cup.radial_segments = 8; cup.rings = 1
 		var um := StandardMaterial3D.new(); um.albedo_color = Color("#f2efe8"); cup.material = um
 		var ci := MeshInstance3D.new(); ci.mesh = cup; ci.position = Vector3(-0.24, 1.0, 0.16); n.add_child(ci)
+	for k in range(had, n.get_child_count()): n.get_child(k).set_meta("kit", true)  # let go of when they fall (ragdoll.gd)
 
 ## The road is drawn up to 8 cm over the flat floor everybody stands on, so soles have to come up or the shoes go under.
 const CURB := 0.07
@@ -2083,7 +2085,10 @@ func offer(id: String) -> void:
 	var me: Vector2 = here()
 	var at: Vector2 = _beside(me)
 	var giver: String = MISSIONS[id].get("giver", "MOM")
-	var n: Node3D = (load(main.HEROES["Ben"].scene if giver == "BEN" else PEDS[0]) as PackedScene).instantiate(); add_child(n)
+	var family: Dictionary = main.HEROES.get({"DAD": "Brian"}.get(giver, giver.capitalize()), {}); var face: String = family.get("scene", PEDS[0] if giver == "MOM" else PEDS[3])
+	if not ResourceLoader.exists(face): face = PEDS[who(0)]
+	var n: Node3D = (load(face) as PackedScene).instantiate(); add_child(n); _stand_on_road(n)
+	if family.is_empty(): _dress(n, 0.36, PED_TOP.get(face.get_file().get_basename(), ""))  # Mom's coat is teal, and always the same one
 	n.global_position = Vector3(at.x, 0.0, at.y); n.rotation.y = atan2(me.x - at.x, me.y - at.y); lamplit(n)
 	var f := n.find_children("*", "AnimationPlayer", true, false)
 	if f.size():

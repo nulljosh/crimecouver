@@ -11,7 +11,9 @@ All the releases, newest first. Every version is tagged on GitHub with builds at
 - Eight different blows instead of one: jab, cross, hooks, body shot, uppercut, overhand and a kick. People throw them back.
 - Taking a car means dragging the driver out. Some hold on, so hammer E. Then they run, or come at you to get it back.
 - People walk on the sidewalk, follow the street, turn corners and stop to check their phones. Nobody strolls down the median.
-- Everyone on the street gets a turn before you see the same person again, and nobody looks dipped in ink.
+- Dad, Sarah and Joshua hand out their own jobs. It used to be the same woman in a yellow coat every time.
+- Clothes on the street really change colour now, nobody looks dipped in ink, and you meet everyone once before you see anyone twice.
+- Shoes stand on the road, not in it.
 - Map pins are round with a little picture on each, and the big map has a key.
 - Brookswood, corrected by a local: Vape Street, McDonald's, the brewery, Bosley's and Presto Cleaners are where they belong, the closed shops are gone, the made-up gas station is gone, and the Belmont Centre has its flats.
 - The feed moved from the pause menu to your phone.
