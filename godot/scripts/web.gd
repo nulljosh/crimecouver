@@ -434,7 +434,7 @@ func _report(dt: float) -> void:
 		if b.is_visible_in_tree(): var at := b.get_global_rect().get_center() / room; btn.append([b.text, at.x, at.y])
 	var mb := func(what: int) -> float: return snappedf(RenderingServer.get_rendering_info(what) / 1048576.0, 0.1)
 	js("window.vvProbe=" + JSON.stringify({"state": main.state, "x": P.global_position.x if P else 0.0, "y": P.global_position.y if P else 0.0, "z": P.global_position.z if P else 0.0, "fps": Engine.get_frames_per_second(), "lvl": lvl, "scale": get_viewport().scaling_3d_scale, "who": main.who,
-		"part": part, "share": Slice.share, "cap": Engine.max_fps, "asleep": asleep, "paused": get_tree().paused, "muted": AudioServer.is_bus_mute(0), "mouse": Input.mouse_mode, "packs": have.keys(), "job": main.action.mission.get("id", "") if main.action else "",
+		"part": part, "share": Slice.share, "cap": Engine.max_fps, "asleep": asleep, "paused": get_tree().paused, "muted": AudioServer.is_bus_mute(0), "mouse": Input.mouse_mode, "packs": have.keys(), "job": main.action.mission.get("id", main.action.contact.get("id", "")) if main.action else "",
 		"textures": mb.call(RenderingServer.RENDERING_INFO_TEXTURE_MEM_USED), "buffers": mb.call(RenderingServer.RENDERING_INFO_BUFFER_MEM_USED), "total": mb.call(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED), "heap": int(OS.get_static_memory_usage() / 1048576), "buttons": btn}))
 
 ## Headless QA with --weblight, from main._qa.

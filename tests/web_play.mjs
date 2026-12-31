@@ -97,14 +97,10 @@ for (const name of only.length ? only : Object.keys(SCREENS)) {
       s ||= await look();
     }
     playing = true;
-    // Tab works off the jump, long before the whole city is up: round all four heroes and back to Joshua.
+    // A new game is Joshua alone (the others join as jobs are passed), so Tab leaves him where he is.
     if (name === 'laptop+play') {
-      for (const next of ['Brian', 'Ben', 'Sarah', 'Joshua']) {
-        const before = (await look()).p, t = Date.now(); let n = null;
-        for (let i = 0; i < 3 && !n; i++) { await page.keyboard.press('Tab'); n = await until((s) => s.p.who === next, mac ? 12 : 90); }
-        check(n, `Tab: ${next} after ${((Date.now() - t) / 1000).toFixed(1)} s, ${before.part ? 'on the start streets' : 'with the whole city up'}`);
-        await page.waitForTimeout(mac ? 3500 : 30000); await shot(`2_tab_${next}`);
-      }
+      await page.keyboard.press('Tab'); await page.waitForTimeout(3000);
+      check((await look()).p.who === 'Joshua', 'Tab does not hand over to somebody who has not joined yet');
     }
     await page.waitForTimeout(3000); await shot('3_street');
     const p0 = (await look()).p, sx = vp.width * 0.2, sy = vp.height * 0.62, far = (a) => Math.hypot(a.x - p0.x, a.z - p0.z);
@@ -123,7 +119,7 @@ for (const name of only.length ? only : Object.keys(SCREENS)) {
     check(s, 'the whole city and the late packs arrive while he plays');
     rate.sort((a, b) => a - b); console.log(`fps while the city is built: middle ${rate[rate.length >> 1]}, lowest ${rate[0]}, ${rate.length} looks`);
     if (log.some((l) => /music\.pck failed/.test(l))) check(s && log.some((l) => /told the player/.test(l)), 'a pack that failed to download: the game says so and fetches it again');
-    if (s && !touch) check(await until((s) => s.p.job === 'genius_bar' || s.p.state !== 'play', 30), 'his first job starts');
+    if (s && !touch) check(await until((s) => s.p.job === 'four_bucks' || s.p.state !== 'play', 30), 'his first job is waiting');
     await page.waitForTimeout(2000); await shot('4b_whole_city');
     s = await look();
   }
