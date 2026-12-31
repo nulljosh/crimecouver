@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Cut the trailer from recorded gameplay: one or two words at a time, hard cuts on the beat, black gaps (docs/design/trailer.md).
+"""Cut the trailer from recorded gameplay: hard cuts on the beat, small captions over the game (docs/design/trailer.md).
 
   python3 tools/make_trailer.py <footage dir> [out.mp4] [--have]
 
@@ -17,40 +17,37 @@ OUT = sys.argv[2] if len(sys.argv) > 2 else os.path.join(ROOT, "site/trailer.mp4
 FONT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "brand", "Seawall.ttf")
 LIGHT = "/System/Library/Fonts/Helvetica.ttc"
 TMP = os.path.join(F, "cut"); os.makedirs(TMP, exist_ok=True)
-FPS = 30; RED = "0xe2362c"; INK = "0x0c0d11"
+FPS = 30; INK = "0x0c0d11"
 SLOW, FAST = 60 / 90, 60 / 120   # one beat of the cruise cue and of the chase cue, in seconds
 
-# A shot: (source, event, nth, offset s, beats, look, words). source None = black. look: full, inset, doors (black opens onto it).
-# A word: (beat it lands on, text, style, x, y): big = Seawall, red = Seawall in red, small = Helvetica. x, y are the centre, 0 to 1.
-ACT1 = [(None, "", 0, 0, 1, "", [(0, "This is", "small", .5, .5)]),
-        ("flyover", "title", 0, 3.0, 4, "doors", [(1, "VANCOUVER", "big", .5, .5)]),
-        ("Ben", "step_drive_to", 1, 8.0, 2, "full", [(0, "where", "small", .3, .36), (1, "RENT", "big", .5, .36)]),
-        (None, "", 0, 0, 1, "", [(0, "costs more than", "small", .5, .5)]),
-        ("Brian", "boom", 0, -0.2, 3, "full", [(0, "CRIME.", "red", .5, .82)]),
-        (None, "", 0, 0, 2, "", [(0, "So one family", "small", .5, .44), (1, "went into business.", "small", .5, .54)])]
-ACT2 = [("card-Joshua", "card", 0, 2.5, 3, "full", [(0, "JOSHUA", "big", .27, .74)]),
-        ("card-Ben", "card", 0, 2.5, 3, "full", [(0, "BEN", "big", .27, .74)]),
-        ("card-Dad", "card", 0, 2.5, 3, "full", [(0, "DAD", "big", .27, .74)]),
-        ("card-Sarah", "card", 0, 2.5, 3, "full", [(0, "SARAH", "big", .27, .74)]),
-        (None, "", 0, 0, 1, "", [(0, "You can", "small", .5, .5)]),
-        ("police", "start_Joshua", 0, 4.2, 2, "full", []),
+# A shot: (source, event, nth, offset s, beats, look, words). look: full, inset, doors (black opens onto it).
+# A word: (beat it lands on, text, style, x, y): small = a caption, fine = small print, name = the game's name in Seawall. x, y are
+# the centre, 0 to 1. Quiet captions over the game, never big words and never words on an empty screen.
+CAP = lambda text, at=0: (at, text, "small", .5, .87)
+WHO = lambda name: (0, name, "small", .22, .80)
+ACT1 = [("flyover", "title", 0, 3.0, 4, "doors", [CAP("This is Vancouver,", 1)]),
+        ("Ben", "step_drive_to", 1, 8.0, 3, "full", [CAP("where rent costs more than crime.")]),
+        ("Brian", "boom", 0, -0.2, 4, "full", [CAP("So one family went into business.")])]
+ACT2 = [("card-Joshua", "card", 0, 2.5, 3, "full", [WHO("Joshua")]),
+        ("card-Ben", "card", 0, 2.5, 3, "full", [WHO("Ben")]),
+        ("card-Dad", "card", 0, 2.5, 3, "full", [WHO("Dad")]),
+        ("card-Sarah", "card", 0, 2.5, 3, "full", [WHO("Sarah")]),
+        ("police", "start_Joshua", 0, 4.2, 3, "full", [CAP("You can drive it,")]),
         ("Brian", "boom", 0, -2.6, 3, "full", []),
         ("Brian", "step_kill", 0, 1.5, 3, "full", []),
         ("Sarah", "step_chase", 0, 0.7, 2, "full", []),
-        ("Boat", "step_drive_to", 1, 5.4, 4, "full", [(0, "or take", "small", .5, .08), (1, "THE BOAT", "big", .5, .26)]),
-        ("Brookswood", "start_Brian", 0, 56.3, 4, "full", [(0, "all the way to", "small", .5, .08), (1, "BROOKSWOOD", "big", .5, .26)]),
+        ("Boat", "step_drive_to", 1, 5.4, 4, "full", [CAP("or take the boat,")]),
+        ("Brookswood", "start_Brian", 0, 56.3, 4, "full", [CAP("all the way to Brookswood,")]),
         ("Brookswood", "start_Brian", 0, 79.0, 2, "full", [])]
-ACT3 = [(None, "", 0, 0, 1, "", [(0, "until", "small", .5, .5)]),
-        ("police", "start_Joshua", 0, 109.8, 4, "doors", [(1, "THE COPS", "big", .5, .3)]),   # the roadblock at dusk
+ACT3 = [("police", "start_Joshua", 0, 109.8, 4, "full", [CAP("until the cops show up.", 1)]),   # the roadblock at dusk
         ("police", "start_Joshua", 0, 70.0, 2, "full", []), ("Sarah", "step_kill", 1, -0.1, 1, "full", []),
         ("police", "start_Joshua", 0, 112.0, 3, "full", []), ("Sarah", "boom", 0, -0.2, 1, "full", []),
         ("Joshua", "boom", 0, 3.2, 1, "full", []), ("police", "start_Joshua", 0, 114.8, 2, "full", []),
         ("Joshua", "boom", 0, -0.7, 2, "full", []),
         ("police", "canucked", 0, -0.7, 5, "full", [])]
-END = [(None, "", 0, 0, 2, "", [(0, "Mom says", "small", .5, .5)]),
-       (None, "", 0, 0, 3, "", [(0, "DINNER'S", "big", .5, .36), (1, "AT SIX.", "red", .5, .62)]),
-       ("flyover", "title", 0, 14.0, 7, "doors", [(1, "CRIMECOUVER", "big", .5, .44), (3, "Free. Mac, Windows, Linux or your browser.", "small", .5, .62),
-                                                  (4, "crimecouver.jaybulb.com", "small", .5, .70)])]
+END = [("flyover", "title", 0, 8.0, 3, "full", [CAP("Mom says dinner's at six.")]),
+       ("flyover", "title", 0, 14.0, 7, "doors", [(1, "Crimecouver", "name", .5, .44), (3, "Free. Mac, Windows, Linux or your browser.", "fine", .5, .56),
+                                                  (4, "crimecouver.jaybulb.com", "fine", .5, .63)])]
 
 LIFT = {"card-Joshua": 1.35, "card-Ben": 1.15, "police": 1.22, "crash": 1.15}  # shaded and dusk takes, opened up a little
 
@@ -72,7 +69,6 @@ if HAVE:  # a first cut from the takes that are in: a line whose take is missing
     SPARE = {("Ben", "step_drive_to"): ("Joshua", "start_Joshua", 0, 7.0), ("Brian", "boom"): ("Joshua", "boom", 0, -0.7)}
     for act in (ACT1, ACT2, ACT3, END):
         act[:] = [SPARE[s[:2]] + s[4:] if s[0] and not take(s[0]) and s[:2] in SPARE and s[6] else s for s in act if not s[0] or take(s[0]) or (s[:2] in SPARE and s[6])]
-    if not take("police"): ACT3.pop(0)  # "until" leads into the cops
 
 if len(marks("Boat").get("step_drive_to", [])) < 2: ACT2[:] = [s for s in ACT2 if s[0] != "Boat"]  # no boat on film: don't promise one over a car
 def length(path):
@@ -105,10 +101,8 @@ def words(ws, beat):
     out = ""
     for k, (at, text, style, x, y) in enumerate(ws):
         f = os.path.join(TMP, f"w{abs(hash((text, style))) % 10**9}.txt"); open(f, "w").write(text)
-        font, size, col = (LIGHT, 44, "white") if style == "small" else (FONT, 112 if y < .8 else 72, "white" if style == "big" else RED)
-        if len(text) > 12 and style != "small": size = 104
-        if len(text) > 30: size = 30
-        out += (f",drawtext=fontfile={font}:textfile={f}:fontcolor={col}:fontsize={size}:shadowcolor=black@0.45:shadowx=0:shadowy={max(2, size // 40)}"
+        font, size = (FONT, 72) if style == "name" else (LIGHT, 40 if style == "small" else 28); col = "white"
+        out += (f",drawtext=fontfile={font}:textfile={f}:fontcolor={col}:fontsize={size}:shadowcolor=black@0.7:shadowx=0:shadowy={max(2, size // 40)}"
                 f":x=w*{x}-tw/2:y=h*{y}-th/2:enable='gte(t,{at * beat:.3f})'")
     return out
 
